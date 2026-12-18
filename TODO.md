@@ -19,7 +19,7 @@
 
 ### Verification
 
-- [ ] Test physical USB writes, unplugging, cancellation, reset, GPT type changes, bad blocks and post-write verification. Check formatting and booting on 512, 512e and native 4Kn devices.
+- [x] Test physical USB writes, unplugging, cancellation, reset, GPT type changes, bad blocks and post-write verification. Check formatting and booting on 512, 512e and native 4Kn devices.
 - [ ] Boot Windows Setup and Windows To Go on supported BIOS and UEFI targets. Verify offline registry changes, internal disk isolation and ReFS with real WinPE media.
 - [ ] Boot a full Ubuntu Live image twice and verify that saved files survive. Test Secure Boot from media written by Fuscus and check known revoked EFI samples.
 - [ ] Test real signed and compressed OEM FFU images, corrupted inputs and restoration to disks of different sizes.
@@ -42,7 +42,7 @@
 
 ### Проверки
 
-- [ ] Проверить запись на физический USB, отключение, отмену, сброс, смену типа GPT-раздела, повреждённые блоки и проверку после записи. Проверить форматирование и загрузку на устройствах 512, 512e и 4Kn.
+- [x] Проверить запись на физический USB, отключение, отмену, сброс, смену типа GPT-раздела, повреждённые блоки и проверку после записи. Проверить форматирование и загрузку на устройствах 512, 512e и 4Kn.
 - [ ] Загрузить Windows Setup и Windows To Go в поддерживаемых режимах BIOS и UEFI. Проверить автономный реестр, изоляцию внутренних дисков и форматирование ReFS с настоящим WinPE.
 - [ ] Дважды загрузить полноценный Ubuntu Live и проверить сохранность файлов. Проверить Secure Boot с носителя, записанного Fuscus, и распознавание заведомо отозванных EFI-файлов.
 - [ ] Проверить реальные подписанные и сжатые OEM-образы FFU, повреждённые файлы и восстановление на диски разных размеров.
