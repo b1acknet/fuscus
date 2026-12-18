@@ -10,7 +10,13 @@ Run the AppImage directly without FUSE. Ctrl+Alt+G creates a new GPT image (IMG,
 
 **Back up the USB drive before writing.** Unmount its partitions, select an image stored on another disk, and check the target model, size and device path before confirming. Wait for verification to finish before unplugging the drive.
 
-## How I used AI
+## Contributors
+
+- **B1ackOS** — Linux port developer and maintainer.
+- **ChatGPT** — AI assistance with the Linux port’s logic.
+- **DeepSeek** — AI assistance with testing.
+
+### How I used AI
 
 Yes, I used AI on this project, and I’m not ashamed of it. Porting Rufus to Linux turned out to be much harder than I expected.
 
