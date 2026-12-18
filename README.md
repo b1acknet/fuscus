@@ -51,3 +51,7 @@ For supported Debian Live images, move the persistence slider above zero to enab
 Alt+E enables experimental BIOS and UEFI boot for Windows on MBR. The selection menu accepts direct HTTPS links to ISO and EFI files with an optional SHA-256 checksum. ISO files are extracted directly to the confirmed USB volume in supported modes. Windows To Go uses x64, x86 or ARM64 WinPE inside QEMU and supports GPT/UEFI or dual-boot MBR with compatible Windows media. The fixed window height follows the expanded sections. Direct writes include GPT/NTFS on 4Kn and extracted Live media. FFU backups default to unsigned, with optional PKCS#12 signing and GPT optimization via WinPE DISM. Experimental 4Kn BIOS boot with GRUB 2 and bundled Syslinux was exercised in QEMU with emulated EDD reads.
 
 Use `fuscus --windows-cli 11-x64 --list-editions` to query the official Windows download catalog from a terminal. Use `fuscus --windows-cli 11-x64 --show-release` to check the current release. Install the GUI and writer from the same build so they agree on USB identity and geometry.
+
+<p align="center">
+  <img src="screenshot.png" alt="Fuscus screenshot">
+</p>
