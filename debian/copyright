@@ -1,0 +1,28 @@
+Fuscus is a Linux fork of Rufus, https://github.com/pbatard/rufus
+Linux port and packaging Copyright 2026 B1ackOS <support@b1ack.net>
+Rufus Copyright 2011-2026 Pete Batard <pete@akeo.ie> and contributors.
+
+The Linux binaries contain the Linux front end, the DD writer and
+the portable SHA-256 implementation derived from src/hash.c.
+ * Copyright © 1998-2001 Free Software Foundation, Inc.
+ * Copyright © 2004-2019 Tom St Denis
+ * Copyright © 2004 g10 Code GmbH
+ * Copyright © 2002-2015 Wei Dai & Igor Pavlov
+ * Copyright © 2015-2025 Pete Batard <pete@akeo.ie>
+ * Copyright © 2022 Jeffrey Walton <noloader@gmail.com>
+ * Copyright © 2016 Alexander Graf
+ *
+
+These components are free software under the GNU General Public License
+version 3 or any later version, without warranty. On Debian systems see
+/usr/share/common-licenses/GPL-3. The source tree includes LICENSE.
+fuscus-syslinux uses Syslinux libfat and libinstaller under GPL-2 or later.
+Copyright H. Peter Anvin, Intel Corporation, Paulo Alcantara and contributors.
+See /usr/share/common-licenses/GPL-2 and the individual source headers.
+GRUB, Grub4DOS and Syslinux boot resources retain upstream attribution.
+See /usr/share/fuscus/{grub,grub2,syslinux}/readme.txt.
+
+Additional resources include translations from res/loc/rufus.loc,
+ms-sys boot record arrays, FreeDOS 1.4 binaries and UEFI:NTFS.
+See src/ms-sys in the sources and the included references in
+/usr/share/fuscus/freedos/readme.txt and /usr/share/fuscus/uefi/readme.txt.

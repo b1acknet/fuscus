@@ -1,0 +1,92 @@
+fuscus (4.17+b1ack) unstable; urgency=medium
+
+  * Run AppImage with automatic extraction without FUSE.
+  * Add native Large FAT32, virtual GPT images, staged writes and settings reset.
+  * Monitor block events and check revocation throughout the certificate chain.
+  * Select offline Windows control sets and stage experimental ReFS in WinPE.
+  * Add maintenance shortcuts with explicit confirmation and USB identity checks.
+  * Detect the Ubuntu Casper persistence label in casper-helpers.
+  * Wait for X11 resize events in the window smoke test.
+  * Verify USB geometry and mount IDs and report final unmount failures.
+  * Read UDF metadata mirrors and hidden El Torito FAT partitions.
+  * Add experimental BIOS boot on 4Kn using an EDD adapter for GRUB and Syslinux.
+  * Preserve FAT geometry and update the backup FAT32 boot sector on 4Kn.
+  * Allow UEFI MBR on compatible 4Kn Linux media and UEFI Shell.
+  * Validate both GPT copies during FFU relocation and support large WinPE volumes.
+  * Check timestamp authorities against DBX and expose the Windows release in CLI.
+  * Check bundled ELF architectures and use target tools for cross builds.
+  * Recalculate the fixed window height when sections expand or collapse.
+  * Write extracted Live and native 4K GPT/NTFS media directly to USB.
+  * Extend ISO9660, Joliet, UDF, ISOLINUX, Casper and embedded EFI handling.
+  * Check split Windows images and use the selected WinPE boot index.
+  * Add local PKCS#12 FFU signing and experimental WinPE GPT optimization.
+  * Handle packed FFU v2 store headers and check payload alignment.
+  * Inspect vendor EFI paths and merge Microsoft language SKUs in the CLI.
+  * Use a single Rufus icon set for Qt, desktop packages and USB media.
+  * Recover EFI loaders from embedded FAT images and check them against DBX.
+  * Detect Casper persistence labels and stage UEFI Live media with FAT32 or NTFS.
+  * Validate partial FFU updates against raw snapshots and hash decoded records.
+  * Offer offline WinPE DISM deployment for optimized single-store GPT FFUs.
+  * Reject unsigned FFU before WinPE DISM and mount the NTFS source image in WinPE.
+  * Adapt upstream Rufus 4.17.2459 PE parsing boundary checks (GHSA-p5g3-j7jh-pm7r).
+  * Materialize in-tree ISO directory links and match ISOLINUX menus to their loader.
+  * Prepare extracted Debian Live persistence with native 4K sectors.
+  * Restore uncompressed FFU stores with distinct write block and hash chunk sizes.
+  * Support native 4K sectors in GPT Windows To Go and UEFI:NTFS.
+  * Prepare full FFU restores before opening the target and preserve sector-aligned backup tails.
+  * Prepare BIOS-only Windows To Go using an El Torito WinPE boot image.
+  * Query and download official Windows editions from a headless CLI.
+  * Add Alt+B surface-test controls and Alt+O optical disc export.
+  * Support ARM64 and IA32 Windows To Go with matching QEMU firmware.
+  * Parse FFU device targeting records and fit compatible GPT images onto smaller media.
+  * Add official Windows 11 China download pages and a terminal entry point.
+  * Allow matching system Syslinux builds and diagnose unavailable BIOS GRUB layouts.
+  * Build the Qt executable as PIC and reject ELF copy relocations.
+  * Add BIOS and UEFI boot for compatible x64 Windows To Go images on MBR.
+  * Relocate verified FFU backup GPT metadata when restoring to a larger disk.
+  * Bundle Microsoft reference DBX and add an on-demand refresh in the user cache.
+  * Match UEFI DBX image hashes using SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512.
+  * Support matching ISOLINUX 6.04-pre1 modules and add ISO extraction shortcuts.
+  * Add USB enumeration diagnostics and a device size display preference.
+  * Install bundled Syslinux directly on compatible FAT16 and FAT32 ISO media.
+  * Stream ISO extraction to USB and stage oversized Windows install archives separately.
+  * Validate persistence partition bounds before copying hybrid images.
+  * Verify Windows To Go completion with a per-run marker and apply Panther settings.
+  * Authenticate FFU metadata before parsing and validate target sector size and geometry.
+  * Verify Authenticode signer trust using firmware db and timestamp trust using dbt.
+  * Use regional Microsoft download pages and add a working-directory shortcut.
+  * Download Windows ISOs in the official Microsoft browser session.
+  * Decode LZNT1 and XPRESS full flash updates.
+  * Walk nested Authenticode signatures and check omitted DBX issuers.
+  * Reject image paths located on the selected USB.
+  * Export unsigned FFU backups and import uncompressed FFU v2 stores.
+  * Verify FFU catalog signatures and trusted Authenticode timestamps.
+  * Apply Windows To Go and hybrid ISO persistence directly to the selected USB.
+  * Read uncompressed FFU v1 images and warn about DBX certificate matches.
+  * List UEFI Shell release assets and import official Windows ISO URLs.
+  * Write Linux and Windows ISO files directly to mounted USB volumes.
+  * Add direct FAT32 and NTFS formatting, BIOS boot code and UEFI:NTFS.
+  * Stream Rock Ridge files and show extraction progress.
+  * Support optional architecture-specific reference DBX hashes.
+  * Fix Debian Live persistence on whole-disk hybrid images and add Casper options.
+  * Handle native 4K sectors for formatting and GPT/FAT EFI media.
+  * Check GRUB modules, EFI applications and split Windows images.
+  * Match WUE selection rules, Windows To Go disk isolation and keyboard shortcuts.
+  * Add ISO label fixes, ISOLINUX redirection and WinPE boot selection.
+  * Support dual Windows MBR boot, VTSI, ZIP, LZMA and Unix compress.
+  * Add HTTPS downloads, firmware DBX, SBAT and Windows SVN warnings.
+  * Bundle curl and the libproxy backend, check AppImage ELF architectures.
+  * Cancel pending writer operations safely and reject busy volumes.
+  * Fix Windows setup options, time zones and CA 2023 boot file replacement.
+  * Keep the main window compact across Qt themes and disable maximization.
+  * Continue writing the prepared image after a successful surface test.
+  * Port Rufus boot, partition, file system and cluster selection rules.
+  * Add DOS, Syslinux, GRUB, ReactOS boot records, UDF and Debian Live persistence sizing.
+  * Fix non-clickable image options, ISOHybrid ISO/DD mode choice, old BIOS compatibility partition and UEFI media validation.
+  * Paint the status progress bar with centered text in all Qt styles.
+  * Add localized media preparation, formatting, backup and surface tests.
+  * Move the Linux interface to Qt 6 Widgets and retain the C writer.
+  * Build native binaries and debug symbols on amd64, arm64 or i386.
+  * Fork Rufus 4.17.2458 and port the DD workflow to Linux.
+
+ -- B1ackOS <support@b1ack.net>  Thu, 17 Dec 2026 20:35:00 +0400

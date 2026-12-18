@@ -1,0 +1,42 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/buildtools.mk
+include /usr/share/dpkg/buildflags.mk
+export CFLAGS CPPFLAGS LDFLAGS
+QT_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags Qt6Widgets Qt6Concurrent)
+QT_LIBS ?= $(shell $(PKG_CONFIG) --libs Qt6Widgets Qt6Concurrent)
+ifneq ($(filter amd64 arm64,$(DEB_HOST_ARCH)),)
+ifneq ($(shell $(PKG_CONFIG) --exists Qt6WebEngineWidgets && echo yes),)
+QT_CFLAGS += $(shell $(PKG_CONFIG) --cflags Qt6WebEngineWidgets) -DFUSCUS_WEBENGINE
+QT_LIBS += $(shell $(PKG_CONFIG) --libs Qt6WebEngineWidgets)
+endif
+endif
+BUILD = $(CC) $(CPPFLAGS) $(CFLAGS) -D_FILE_OFFSET_BITS=64 -Wall $(LDFLAGS)
+
+%:
+	dh $@ --buildsystem=none --without autoreconf
+
+SL = src/syslinux
+SL_SOURCES = $(addprefix $(SL)/libinstaller/,fs.c setadv.c syslxmod.c) $(addprefix $(SL)/libfat/,cache.c open.c searchdir.c fatchain.c)
+
+fuscus-syslinux: src/linux/syslinux-install.c $(SL_SOURCES)
+	$(BUILD) -Wno-address-of-packed-member '-D_mm_malloc(n,a)=malloc(n)' -D_mm_free=free $^ -o $@
+
+override_dh_auto_build: fuscus-syslinux
+	/usr/lib/qt6/libexec/rcc fuscus.qrc -o fuscus-resources.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -D_FILE_OFFSET_BITS=64 -Wall $(QT_CFLAGS) -fPIC src/linux/main.cpp fuscus-resources.cpp $(LDFLAGS) -pie -o fuscus $(QT_LIBS) -larchive -lcrypto -lfwnt
+	$(BUILD) src/linux/format.c -o writer
+
+override_dh_auto_test:
+	@relocations=$$(LC_ALL=C readelf -Wr fuscus) && \
+		! printf '%s\n' "$$relocations" | grep -E 'R_[[:alnum:]_]+_COPY([[:space:]]|$$)'
+ifeq ($(DEB_BUILD_GNU_TYPE),$(DEB_HOST_GNU_TYPE))
+	$(BUILD) src/linux/test.c -o test-fuscus
+	./test-fuscus
+	QT_QPA_PLATFORM=offscreen ./fuscus --smoke-test
+endif
+
+ifneq ($(FUSCUS_SHLIB_DIR),)
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(FUSCUS_SHLIB_DIR)
+endif

@@ -1,0 +1,10 @@
+<RCC><qresource prefix="/">
+<file alias="fuscus.loc">res/loc/rufus.loc</file>
+<file alias="rufus.ico">res/icons/rufus.ico</file>
+<file alias="icons/hash-24.png">res/icons/hash-24.png</file>
+<file alias="icons/info-24.png">res/icons/info-24.png</file>
+<file alias="icons/lang-24.png">res/icons/lang-24.png</file>
+<file alias="icons/log-24.png">res/icons/log-24.png</file>
+<file alias="icons/save-24.png">res/icons/save-24.png</file>
+<file alias="icons/settings-24.png">res/icons/settings-24.png</file>
+</qresource></RCC>

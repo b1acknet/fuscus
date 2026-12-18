@@ -1,0 +1,19 @@
+Source: fuscus
+Section: utils
+Priority: optional
+Maintainer: B1ackOS <support@b1ack.net>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev-tools, qt6-base-dev, qt6-webengine-dev [amd64 arm64], libarchive-dev, libssl-dev, libfwnt-dev, linux-libc-dev
+Homepage: https://b1ack.net
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+
+Package: fuscus
+Architecture: amd64 arm64 i386
+Depends: ${misc:Depends}, ${shlibs:Depends}, pkexec, polkitd, lxpolkit | polkit-1-auth-agent,
+ fdisk, dosfstools, mtools, ntfs-3g, exfatprogs, e2fsprogs, 7zip, wimtools, udftools, syslinux-common,
+ ca-certificates, curl, gzip, bzip2, xz-utils, zstd, qemu-utils
+Recommends: qemu-system-x86, ovmf, grub-pc-bin, grub-common
+Suggests: qemu-system-arm, qemu-efi-aarch64, ovmf-ia32, syslinux, xorriso
+Description: create and verify bootable USB drives
+ Prepare USB drives with GPT or MBR, install boot files, format volumes,
+ back up raw disks and verify written data with SHA-256.
