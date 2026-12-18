@@ -1,3 +1,5 @@
+[Download](https://github.com/b1acknet/fuscus/releases/tag/pre)
+
 [**EN**] [[RU](README_ru.md)]
 
 # Fuscus for Linux
