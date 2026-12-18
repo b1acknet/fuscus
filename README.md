@@ -1,59 +1,138 @@
-[Download](https://github.com/b1acknet/fuscus/releases/tag/pre)
+# <img src="res/icons/64x64/rufus.png" width="40" align="middle" alt=""> Fuscus for Linux
 
-[**EN**] [[RU](README_ru.md)]
+**[Download](https://github.com/b1acknet/fuscus/releases/tag/pre)** &nbsp;·&nbsp; [Write a USB drive](#write-a-usb-drive) &nbsp;·&nbsp; [Build](#build-from-source) &nbsp;·&nbsp; [Roadmap](TODO.md#en) &nbsp;·&nbsp; [Русский](README_ru.md)
 
-# Fuscus for Linux
+<img align="right" width="36%" src="screenshot.png" alt="Fuscus showing boot selection and formatting options">
 
-Zeroing, USB reset and GPT type changes require Start and confirmation.
+**Fuscus** is a Linux port of [Rufus](https://github.com/pbatard/rufus). It creates bootable USB drives for Windows and Linux, formats drives, and backs them up to disk images. The Qt 6 interface is available in 38 languages.
 
-Run the AppImage directly without FUSE. Ctrl+Alt+G creates a new GPT image (IMG, VHD or VHDX). Experimental ReFS formatting requires a trusted x64 WinPE image with ReFS support.
+## Download Fuscus
 
-[Fuscus](https://b1ack.net) is a Linux fork of [Rufus](https://github.com/pbatard/rufus). The Qt 6 interface uses the original 38 translation catalogs.
+[**4.17~pre**](https://github.com/b1acknet/fuscus/releases/tag/pre) is a pre-release. Choose the architecture of the computer that will run Fuscus.
 
-**Back up the USB drive before writing.** Unmount its partitions, select an image stored on another disk, and check the target model, size and device path before confirming. Wait for verification to finish before unplugging the drive.
+| Architecture | Portable | Debian |
+| :--- | :---: | :---: |
+| **amd64** · 64-bit Intel and AMD | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-amd64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_amd64.deb) |
+| **arm64** · 64-bit ARM | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-arm64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_arm64.deb) |
+| **i386** · 32-bit x86 | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-i386.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_i386.deb) |
 
-## Contributors
+On Debian, run `dpkg --print-architecture` to check your architecture.
 
-- **B1ackOS** — Linux port developer and maintainer.
-- **ChatGPT** — AI assistance with the Linux port’s logic.
-- **DeepSeek** — AI assistance with testing.
-
-### How I used AI
-
-Yes, I used AI on this project, and I’m not ashamed of it. Porting Rufus to Linux turned out to be much harder than I expected.
-
-ChatGPT Astra 6.3 and I split the work on the Linux port’s logic roughly 50/50. I used DeepSeek 4.1 for testing.
-
-Much respect to [Pete Batard](https://github.com/pbatard), the original author of [Rufus](https://github.com/pbatard/rufus). Working on this port gave me a real appreciation for how much work goes into such a small utility.
-
-[Remaining work and testing](TODO.md#en)
-
-## Build and install
-
-Run these commands from the project root. The build writes the package to the parent directory.
-The wrapper creates the application and its debug symbols (fuscus-dbgsym) for the current Debian architecture (amd64, arm64 or i386), as reported by `dpkg --print-architecture`.
-
-Install `qt6-webengine-dev` on amd64 and arm64 before building the Debian package.
+**AppImage** runs without FUSE. Open a terminal in the download folder. This example uses amd64.
 
 ```sh
-sudo apt install build-essential dpkg-dev debhelper pkgconf qt6-base-dev libarchive-dev libssl-dev libfwnt-dev linux-libc-dev
-./dpkg-build --no-sign
-sudo apt install ../fuscus_4.17+b1ack_$(dpkg --print-architecture).deb
+chmod +x Fuscus-amd64.AppImage
+./Fuscus-amd64.AppImage
+```
+
+Install the **DEB package** with APT from the folder containing the downloaded file.
+
+```sh
+sudo apt install "./fuscus_4.17+b1ack_$(dpkg --print-architecture).deb"
 fuscus
 ```
 
-Run the Qt 6 interface as a regular user. A graphical polkit agent handles authorization for the disk writer.
+Run Fuscus as a regular user. Disk writes require `pkexec` and a graphical polkit agent, which prompts you for authorization when needed.
 
-Choose DD for hybrid images, ISO (UEFI) for optical media with EFI boot files, or Windows installation for split WIM and UEFI:NTFS. Formatting supports GPT, MBR, FAT16/32, NTFS, exFAT and ext2/3/4. Other modes include FreeDOS, UEFI Shell, Debian Live persistence and IMG/VHD/VHDX backup. Windows To Go is experimental and requires QEMU and OVMF.
+## Write a USB drive
 
-Maintainer — B1ackOS <support@b1ack.net> · [GPL v3 or later](LICENSE)
+> [!WARNING]
+> **Writing erases all data on the selected drive.** Back up your files to another disk and keep the source image there too.
 
-For supported Debian Live images, move the persistence slider above zero to enable size entry. Only units that preserve the exact size are selectable.
+1. Connect the USB drive, close any files open on it, and unmount its partitions.
+2. Choose the drive under **Device**. Click **SELECT** and open your image.
+3. Review the settings. For a Windows installer, choose **Standard Windows installation**.
+4. Click **START**. Check the model, capacity, and device path in the confirmation dialog. Confirm only if all three match your drive.
+5. If prompted to choose between **ISO** and **DD**, [compare the modes](#iso-or-dd). Wait for writing and verification to finish, then safely eject the drive.
 
-Alt+E enables experimental BIOS and UEFI boot for Windows on MBR. The selection menu accepts direct HTTPS links to ISO and EFI files with an optional SHA-256 checksum. ISO files are extracted directly to the confirmed USB volume in supported modes. Windows To Go uses x64, x86 or ARM64 WinPE inside QEMU and supports GPT/UEFI or dual-boot MBR with compatible Windows media. The fixed window height follows the expanded sections. Direct writes include GPT/NTFS on 4Kn and extracted Live media. FFU backups default to unsigned, with optional PKCS#12 signing and GPT optimization via WinPE DISM. Experimental 4Kn BIOS boot with GRUB 2 and bundled Syslinux was exercised in QEMU with emulated EDD reads.
+### ISO or DD
 
-Use `fuscus --windows-cli 11-x64 --list-editions` to query the official Windows download catalog from a terminal. Use `fuscus --windows-cli 11-x64 --show-release` to check the current release. Install the GUI and writer from the same build so they agree on USB identity and geometry.
+For hybrid images, Fuscus may offer two modes. Start with **ISO** unless the distribution recommends a different method.
 
-<p align="center">
-  <img src="screenshot.png" alt="Fuscus screenshot">
-</p>
+| Mode | What goes on the drive |
+| :--- | :--- |
+| **ISO** | Fuscus extracts the files to a new partition. You can browse them in your file manager. |
+| **DD** | Fuscus copies the image block by block, including its partition layout, and verifies the write with SHA-256. Try this if the drive fails to boot in ISO mode. |
+
+### Other tasks
+
+- **Keep files between live sessions.** With a compatible Debian Live or Ubuntu Casper image, move the persistence slider above zero and set the partition size. At zero, changes are lost on reboot.
+- **Format a drive.** Under **Boot selection**, choose **Non bootable**. Choose GPT or MBR and a file system such as FAT16, FAT32, NTFS, exFAT, or UDF. Open the advanced format options for ext2/3/4.
+- **Back up a drive.** Click the save icon beside the device and choose a new IMG, VHD, VHDX, or FFU file on another disk.
+
+<details>
+<summary><strong>Image downloads and the Windows catalog</strong></summary>
+
+Use the menu next to **SELECT** to switch to **DOWNLOAD**. Choose Windows or UEFI Shell, or paste a direct HTTPS link to an ISO. For EFI links, select UEFI Shell. To verify the download, enter the publisher’s SHA-256 checksum.
+
+These commands query Microsoft for the current Windows 11 x64 release and available editions without downloading the ISO.
+
+```sh
+fuscus --windows-cli 11-x64 --show-release
+fuscus --windows-cli 11-x64 --list-editions
+```
+
+</details>
+
+<details>
+<summary><strong>Bootloaders, Windows images, and FFU backups</strong></summary>
+
+- Choose FreeDOS under **Boot selection**. Expand the advanced drive properties to see Syslinux, GRUB, and UEFI:NTFS.
+- For Windows installers, Fuscus can split a large `install.wim` into smaller files for FAT32 or use UEFI:NTFS to boot from NTFS.
+- FFU backups are unsigned by default. You can opt into PKCS#12 signing or GPT optimization with DISM in WinPE.
+
+</details>
+
+<details>
+<summary><strong>Keyboard shortcuts and drive maintenance</strong></summary>
+
+| Shortcut | Action |
+| :--- | :--- |
+| <kbd>Ctrl</kbd> + <kbd>L</kbd> | Open the operation log |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>G</kbd> | Create a GPT virtual disk in IMG, VHD, or VHDX format |
+| <kbd>Alt</kbd> + <kbd>E</kbd> | Toggle experimental BIOS and UEFI boot for Windows on MBR |
+
+Zeroing a drive, resetting USB, and changing the type of the first GPT partition all require **START** and confirmation.
+
+</details>
+
+## Known limitations
+
+- **Windows To Go** is experimental. It requires compatible Windows media with WinPE and QEMU. UEFI boot also needs OVMF or AAVMF firmware for the target architecture.
+- **ReFS** requires a trusted x64 WinPE image with ReFS support. Formatting can finish without creating a valid file system.
+- **Secure Boot.** Your firmware may reject an EFI loader even if its signature passes verification in Fuscus.
+- **BIOS on 4Kn drives.** GRUB 2 and Syslinux boot tests ran in QEMU. Testing on physical drives with 4096-byte logical sectors is still pending.
+
+[Open tasks and test plan](TODO.md#en) · [Report a bug](https://github.com/b1acknet/fuscus/issues)
+
+## Build from source
+
+On Debian amd64, arm64, or i386, run these commands from the repository root.
+
+```sh
+sudo apt install build-essential dpkg-dev debhelper pkgconf \
+  qt6-base-dev qt6-base-dev-tools libarchive-dev libssl-dev libfwnt-dev linux-libc-dev
+case "$(dpkg --print-architecture)" in
+  amd64|arm64) sudo apt install qt6-webengine-dev ;;
+esac
+./dpkg-build --no-sign
+sudo apt install "../fuscus_4.17+b1ack_$(dpkg --print-architecture).deb"
+fuscus
+```
+
+The build produces `fuscus` and `fuscus-dbgsym` packages in the parent directory. Keep the interface and disk writer from the same build so they agree on device identity and geometry.
+
+## Credits and license
+
+**[B1ackOS](mailto:support@b1ack.net)** develops and maintains the Linux port. Thanks to [Pete Batard](https://github.com/pbatard) and the [Rufus contributors](https://github.com/pbatard/rufus) for the original application.
+
+<details>
+<summary><strong>A note from the maintainer on AI assistance</strong></summary>
+
+Porting Rufus to Linux was harder than I expected. ChatGPT Astra 6.3 and I each wrote roughly half of the port’s logic. I used DeepSeek 4.1 for testing.
+
+Working on the port gave me a new appreciation for how much work Pete Batard put into such a small utility.
+
+</details>
+
+[GNU GPL v3 or later](LICENSE) · [Third-party credits and licenses](debian/copyright) · [Project website](https://b1ack.net)
