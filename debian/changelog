@@ -1,3 +1,36 @@
+fuscus (4.17+b1ack+2026.12.19) unstable; urgency=medium
+
+  * Accept local image drops in the main window and open images passed by
+    the desktop launcher. Use the same detection path as SELECT and reject
+    drops while an operation or a file selection is in progress.
+  * Add Russian keyboard mappings, disable shortcut auto-repeat, restore the
+    device count after status messages and support Ctrl+A in the log.
+  * Cycle progress, average speed and estimated time remaining with Alt.
+    Adjust writer priority with Alt+plus and Alt+minus over the progress
+    socket while preserving cancellation on disconnect.
+  * Add Ctrl+SELECT for an extra ZIP in ISO extraction mode. Stream files,
+    reject links and path traversal and prevent overwriting existing files.
+  * Clear cached boot files with Alt+D after confirmation. Keep reference
+    DBX data and working directories intact.
+  * Toggle an additional Linux flock with Alt+comma while keeping O_EXCL
+    and device identity checks. Open desktop media settings with Alt+X.
+  * Toggle read-only virtual, VMware and non-USB removable device listings
+    with Alt+G, Alt+W and Ctrl+Alt+F. Keep these rows out of the writer.
+  * Query Fuscus releases with Alt+Y and include previews with Ctrl+Alt+Y.
+    Ask before opening a release page. Keep HTTPS verification enabled.
+  * Support Ctrl+Alt+D on Qt versions older than 6.8 with a Fusion palette.
+  * Keep test programs outside the project and remove the smoke-test CLI.
+  * Verify locking, cancellation, priority, shortcut dispatch, device lists,
+    release selection, ZIP extraction, local drops and optional EFI images.
+  * Show the dated package version in About and generated autorun metadata.
+  * Document Linux shortcut behavior and Secure Boot diagnostics for
+    B1ackOS, Windows 11 and RED OS.
+  * Boot the B1ackOS amd64 installer twice in QEMU with Secure Boot.
+    Verify EFI loader digests and confirm kernel startup through /init on
+    a staged GPT/FAT32 USB image with Microsoft keys enrolled in OVMF.
+
+ -- B1ackOS <support@b1ack.net>  Sat, 19 Dec 2026 21:30:00 +0400
+
 fuscus (4.17+b1ack) unstable; urgency=medium
 
   * Run AppImage with automatic extraction without FUSE.
