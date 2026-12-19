@@ -30,6 +30,7 @@
 #include <errno.h>
 
 namespace Media {
+inline constexpr char version[]="4.17+b1ack+2026.12.19";
 using Size = qint64;
 inline std::atomic_bool cancelled{false};
 constexpr Size MiB = 1048576;
@@ -40,7 +41,7 @@ inline bool maintenance(Mode m) { return m==Zero || m==FastZero || m==ToggleEsp 
 #include "mbr4k.h"
 struct Plan {
     Mode mode = Raw;
-    QString input, isoLabel, isolinuxConfig, fs = "FAT32", label = "FUSCUS", assets = "/usr/share/fuscus";
+    QString input, extraZip, isoLabel, isolinuxConfig, fs = "FAT32", label = "FUSCUS", assets = "/usr/share/fuscus";
     Size size = 0, persistence = 0;
     bool casper=false, winPe=false, dualWindows=false, iso9660=true, portableBiosOnly=false;
     bool rufusMbr=false,largeFat=false,ntfsCompress=false,ntfsIndex=false;
@@ -1480,7 +1481,7 @@ inline void populate(const Plan &p, const QString &root,const QString &volume,bo
     if (p.mode==Syslinux4 || p.mode==Syslinux6 || p.mode==Isolinux) {
         const bool v6=p.mode==Syslinux6 || (p.mode==Isolinux && p.isoSyslinux==6);
         if (p.mode==Isolinux) {
-            if (progress && p.iso9660 && !installedSyslinux) streamLinuxIso(p,root,progress);
+            if (progress && p.iso9660 && !installedSyslinux) streamArchive(p,root,progress);
             else extract(p,root,installedSyslinux,progress);
             require(installedSyslinux || find(root,"ldlinux.sys").isEmpty(),"MSG_074");
             auto cfg=p.isolinuxConfig.isEmpty()?QString():find(root,p.isolinuxConfig);
@@ -1562,7 +1563,7 @@ inline void populate(const Plan &p, const QString &root,const QString &volume,bo
                     oversized<<path;
             }
         }
-        if (p.mode==Uefi && progress && p.iso9660) streamLinuxIso(p,root,progress);
+        if (p.mode==Uefi && progress && p.iso9660) streamArchive(p,root,progress);
         else extract(p,root,false,progress,oversized);
         if (progress) progress(-1);
         if (p.gpt || p.mode==Uefi || p.dualWindows) {
@@ -1686,10 +1687,11 @@ inline void populate(const Plan &p, const QString &root,const QString &volume,bo
     }
     if (p.autorun && find(root,"autorun.inf").isEmpty() && find(root,"autorun.ico").isEmpty() &&
         find(root,"rufus.ico").isEmpty()) {
-        QString text=QStringLiteral("\uFEFF; Created by Fuscus 4.17+b1ack\r\n; https://b1ack.net\r\n[autorun]\r\nicon=rufus.ico\r\nlabel=")+p.label+"\r\n";
+        QString text=QStringLiteral("\uFEFF; Created by Fuscus %1\r\n; https://b1ack.net\r\n[autorun]\r\nicon=rufus.ico\r\nlabel=").arg(version)+p.label+"\r\n";
         save(root+"/autorun.inf",QByteArray(reinterpret_cast<const char*>(text.utf16()),text.size()*2));
         require(QFile::copy(p.assets+"/icons/rufus.ico",root+"/rufus.ico"),"MSG_069");
     }
+    if (!p.extraZip.isEmpty()) streamArchive(p,root,{},true);
     if (p.uefiValidation) validateMedia(p,root);
 }
 

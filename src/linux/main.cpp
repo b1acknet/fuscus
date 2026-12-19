@@ -8,6 +8,8 @@
 #include <QApplication>
 #include <QWindow>
 #include <QShortcut>
+#include <QDragEnterEvent>
+#include <QMimeData>
 #include <QStyleHints>
 #include <QStandardItemModel>
 #include <QCloseEvent>
@@ -381,6 +383,27 @@ static void syncCheck(QCheckBox *box,bool enable,bool forced=false)
     box->setEnabled(enable);
 }
 
+static void applyColorScheme(const QString &scheme)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QGuiApplication::styleHints()->setColorScheme(scheme=="dark"?Qt::ColorScheme::Dark:
+        scheme=="light"?Qt::ColorScheme::Light:Qt::ColorScheme::Unknown);
+#else
+    static const QPalette original=QApplication::palette();
+    if (scheme.isEmpty()) { QApplication::setPalette(original); return; }
+    const bool dark=scheme=="dark";
+    const QColor text=dark?Qt::white:Qt::black;
+    const QColor background=dark?QColor(48,48,48):QColor(240,240,240);
+    QPalette palette(background);
+    for (auto role : {QPalette::Text,QPalette::WindowText,QPalette::ButtonText})
+        palette.setColor(role,text);
+    palette.setColor(QPalette::Base,dark?QColor(30,30,30):Qt::white);
+    palette.setColor(QPalette::Highlight,QColor(30,105,180));
+    palette.setColor(QPalette::HighlightedText,Qt::white);
+    QApplication::setPalette(palette);
+#endif
+}
+
 class Window : public QWidget {
     friend bool checkWindowChoices(Window &);
     Catalog &t;
@@ -400,7 +423,12 @@ class Window : public QWidget {
         *listUsb=new QCheckBox, *oldBios=new QCheckBox, *uefiValidation=new QCheckBox;
     ProgressBar *bar=new ProgressBar;
     QLabel *deviceCount=nullptr, *elapsed=nullptr;
-    QElapsedTimer operationTime;
+    QElapsedTimer operationTime, transferTime;
+    bool altPressed=false;
+    int reportMode=0;
+    qint64 transferBytes=0;
+    int priority=qBound(-2,QSettings().value("writer_priority",0).toInt(),2);
+    QTimer statusTimeout;
     QWidget *form=new QWidget, *imageOptionRow=new QWidget;
     QWidget *advDriveBox=new QWidget, *advFormatBox=new QWidget;
     QToolButton *advDriveToggle=new QToolButton, *advFormatToggle=new QToolButton;
@@ -426,7 +454,7 @@ class Window : public QWidget {
     QString backupPath, sessionError;
     enum Task { Idle, Auth, Prepare, Editions, Write, Backup, Convert, Hash } task=Idle;
 
-    QString input;
+    QString input, extraZip;
     int progressFd=-1, progressWriteFd=-1;
     QSocketNotifier *notifier=nullptr;
     QByteArray pending;
@@ -613,6 +641,44 @@ class Window : public QWidget {
         deviceCount->setToolTip(text);
         deviceCount->setText(fontMetrics().elidedText(text,Qt::ElideMiddle,deviceCount->width()));
         statusShown=true;
+        statusTimeout.start(3500);
+    }
+
+    void sendPriority()
+    {
+        const char level=char('2'+priority);
+        if (progressFd>=0 && ::send(progressFd,&level,1,MSG_NOSIGNAL|MSG_DONTWAIT)!=1)
+            appendLog(QString::fromLocal8Bit(strerror(errno)));
+    }
+
+    void showTransfer()
+    {
+        const int pc=bar->value();
+        const auto ms=transferTime.isValid()?transferTime.elapsed():0;
+        QString text=task==Prepare?T("MSG_348").replace("%s","%p%"):QString("%p%");
+        if (pc>0 && pc<100 && ms>0) {
+            if (reportMode==1 && transferBytes>0)
+                text=sizeText(qint64(double(transferBytes)*pc*10/ms))+"/s";
+            else if (reportMode==2) {
+                const auto seconds=ms*(100-pc)/pc/1000;
+                text=QString("≈ %1:%2:%3").arg(seconds/3600,2,10,QChar('0'))
+                    .arg(seconds/60%60,2,10,QChar('0')).arg(seconds%60,2,10,QChar('0'));
+            }
+        }
+        bar->setFormat(text);
+    }
+
+    void transferProgress(int percent)
+    {
+        if (percent<0) {
+            transferTime.invalidate();
+            bar->setRange(0,0);
+            return;
+        }
+        if (!transferTime.isValid() || percent<bar->value()) transferTime.start();
+        bar->setRange(0,100);
+        bar->setValue(percent);
+        showTransfer();
     }
 
     void disconnectProgress()
@@ -625,10 +691,11 @@ class Window : public QWidget {
 
     bool openProgress()
     {
-        int pipefd[2];
-        if (pipe2(pipefd,O_CLOEXEC)) return false;
-        progressFd=pipefd[0];
-        progressWriteFd=pipefd[1];
+        int sockets[2];
+        if (socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,sockets)) return false;
+        progressFd=sockets[0];
+        progressWriteFd=sockets[1];
+        if (priority) sendPriority();
         notifier=new QSocketNotifier(progressFd,QSocketNotifier::Read,this);
         connect(notifier,&QSocketNotifier::activated,this,[this] { readProgress(); });
         return true;
@@ -645,6 +712,10 @@ class Window : public QWidget {
             if (end<0) break;
             QByteArray line=pending.left(end).trimmed();
             pending.remove(0,end+1);
+            if (line=="PRIORITY_ERROR") {
+                statusMessage(t.locale.startsWith("ru")?"Не удалось изменить приоритет":"Could not change priority");
+                continue;
+            }
             if (line=="READY") { onWriterReady(); continue; }
             if (line.startsWith("ISO /run/fuscus-")) {
                 onIsoMounted(QString::fromLocal8Bit(line.mid(4)));
@@ -665,12 +736,12 @@ class Window : public QWidget {
             int pc=line.toInt(&ok);
             if (!ok) continue;
             if (pc<0) {
+                transferTime.invalidate();
                 bar->setRange(0,100);
                 bar->setValue(-pc-1);
                 bar->setFormat(T("IDC_BAD_BLOCKS"));
             } else if (task==Write || task==Backup) {
-                bar->setValue(pc);
-                bar->setFormat("%p%");
+                transferProgress(pc);
             }
         }
     }
@@ -995,6 +1066,33 @@ class Window : public QWidget {
         });
     }
 
+    bool virtualDisks=false,vmwareDisks=false,removableDisks=false;
+    QStringList inventoryRows;
+
+    QStringList readOnlyDevices() const
+    {
+        if (!virtualDisks && !vmwareDisks && !removableDisks) return {};
+        QStringList rows;
+        for (const auto &name : QDir("/sys/block").entryList(QDir::Dirs|QDir::NoDotAndDotDot)) {
+            const auto path=QFileInfo("/sys/block/"+name).canonicalFilePath();
+            if (path.isEmpty() || path.contains("/usb")) continue;
+            auto fieldValue=[&](QString field) {
+                QFile file(path+"/"+field);
+                return file.open(QIODevice::ReadOnly)?QString::fromLocal8Bit(file.read(256)).simplified():QString();
+            };
+            const auto model=fieldValue("device/vendor")+" "+fieldValue("device/model");
+            const bool vmware=model.contains("vmware",Qt::CaseInsensitive);
+            const bool virt=vmware || path.contains("/virtio") || name.startsWith("nbd") ||
+                name.startsWith("loop") || model.contains(QRegularExpression("QEMU|VBOX|Virtual Disk",QRegularExpression::CaseInsensitiveOption));
+            const auto sectors=fieldValue("size").toULongLong();
+            const bool visible=(virtualDisks && virt) || (vmwareDisks && vmware) ||
+                (removableDisks && !virt && fieldValue("removable")=="1");
+            if (!sectors || !visible) continue;
+            rows<<QString("/dev/%1 · %2 MiB · %3").arg(name).arg(sectors/2048).arg(model);
+        }
+        return rows;
+    }
+
     void refresh(bool force=false)
     {
         if (choosingTarget || (task!=Idle && !force)) return;
@@ -1022,7 +1120,8 @@ class Window : public QWidget {
         std::sort(found.begin(),found.end(),[](const Disk &a,const Disk &b) {
             return a.size<b.size;
         });
-        bool changed=found.size()!=disks.size();
+        const auto extra=readOnlyDevices();
+        bool changed=found.size()!=disks.size() || extra!=inventoryRows;
         if (!changed) for (int i=0;i<found.size();i++) {
             const Disk &a=found.at(i), &b=disks.at(i);
             if (strcmp(a.path,b.path) || a.seq!=b.seq || a.size!=b.size || a.sector!=b.sector ||
@@ -1033,15 +1132,21 @@ class Window : public QWidget {
         if (keep.isEmpty() && devices->currentIndex()>=0 && devices->currentIndex()<disks.size())
             keep=QString::fromLatin1(disks.at(devices->currentIndex()).path);
         disks=found;
+        inventoryRows=extra;
         {
             QSignalBlocker blocker(devices);
             devices->clear();
             for (const Disk &d : disks) devices->addItem(deviceLabel(d));
+            // Append inspection-only items outside the writer's list of disks.
+            for (const auto &row : inventoryRows) {
+                devices->addItem(row+(t.locale.startsWith("ru")?" · только просмотр":" · read only"));
+                static_cast<QStandardItemModel*>(devices->model())->item(devices->count()-1)->setEnabled(false);
+            }
             int selectedIndex=0;
             if (!keep.isEmpty())
                 for (int i=0;i<disks.size();i++)
                     if (QString::fromLatin1(disks.at(i).path)==keep) { selectedIndex=i; break; }
-            if (!disks.isEmpty()) devices->setCurrentIndex(selectedIndex);
+            devices->setCurrentIndex(disks.isEmpty()?-1:selectedIndex);
         }
         updateCount(disks.size(), true);
         updateDevice();
@@ -1220,6 +1325,16 @@ class Window : public QWidget {
     {
         if (task!=Idle || choosingTarget) return;
         QScopedValueRollback<bool> lock(choosingTarget,true);
+        if (QApplication::keyboardModifiers().testFlag(Qt::ControlModifier)) {
+            if (!extraZip.isEmpty()) {
+                extraZip.clear();
+                statusMessage(t.locale.startsWith("ru")?"Дополнительный ZIP отключён":"Additional ZIP removed");
+                return;
+            }
+            extraZip=QFileDialog::getOpenFileName(this,T("MSG_309"),{},"ZIP (*.zip *.ZIP)");
+            if (!extraZip.isEmpty()) statusMessage("ZIP · "+extraZip);
+            return;
+        }
         auto path=downloadMode ? Download::choose(this,t) : QFileDialog::getOpenFileName(this,T("MSG_280"));
         if (path.isEmpty()) {
             if (input.isEmpty()) {
@@ -1228,16 +1343,49 @@ class Window : public QWidget {
             }
             return;
         }
+        openImage(path);
+    }
+
+    void openImage(const QString &path)
+    {
+        if (!input.isEmpty() && input!=path) extraZip.clear();
         detect(path);
-        setBootOptions();
         lastModeData=-1;
-        if (mode->count()>1) {
+        {
             QSignalBlocker blocker(mode);
-            mode->setCurrentIndex(1);
-            mode->setItemText(1,QFileInfo(path).fileName());
+            mode->setCurrentIndex(mode->findData(ImageEntry));
+            setBootOptions();
         }
         statusMessage(T("MSG_205").replace("%s",path));
         options();
+    }
+
+    QString droppedImage(const QMimeData *data) const
+    {
+        if (task!=Idle || choosingTarget || !data->hasUrls()) return {};
+        const auto url=data->urls().value(0);
+        if (!url.isLocalFile() || !url.host().isEmpty()) return {};
+        QFileInfo file(url.toLocalFile());
+        if (!file.isAbsolute() || !file.isFile() || !file.isReadable() || !file.size()) return {};
+        return file.filePath();
+    }
+
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (event->possibleActions().testFlag(Qt::CopyAction) && !droppedImage(event->mimeData()).isEmpty()) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+        }
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        const auto path=droppedImage(event->mimeData());
+        if (path.isEmpty() || !event->possibleActions().testFlag(Qt::CopyAction)) return;
+        QScopedValueRollback<bool> lock(choosingTarget,true);
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        openImage(path);
     }
 
     void hashImage()
@@ -1261,7 +1409,7 @@ class Window : public QWidget {
         icon->setPixmap(QIcon(":/rufus.ico").pixmap(48,48));
         top->addWidget(icon,0,Qt::AlignTop);
         auto text=new QLabel(
-            "<b>Fuscus 4.17+b1ack</b><br>"
+            QString("<b>Fuscus %1</b><br>").arg(Media::version)+
             "Linux port by B1ackOS &lt;support@b1ack.net&gt;<br>"
             "Based on Rufus by Pete Batard and contributors.<br>"
             "License: GNU GPL v3 or later.<br>"
@@ -1342,6 +1490,33 @@ class Window : public QWidget {
         dialog.exec();
     }
 
+    static QStringList mediaSettings(const QString &desktop)
+    {
+        const auto names=desktop.toUpper().split(':');
+        if (names.contains("KDE")) return QFileInfo("/usr/bin/kcmshell6").isExecutable()?
+            QStringList{"/usr/bin/kcmshell6","kcm_device_automounter"}:
+            QStringList{"/usr/bin/kcmshell5","kcm_device_automounter"};
+        if (names.contains("GNOME")) return {"/usr/bin/gnome-control-center","applications"};
+        if (names.contains("XFCE")) return {"/usr/bin/thunar-volman-settings"};
+        if (names.contains("X-CINNAMON") || names.contains("CINNAMON"))
+            return {"/usr/bin/cinnamon-settings","removable-media"};
+        return {};
+    }
+
+    // Some Wayland keymaps provide no Latin fallback for shortcut matching.
+    static void addRussianKeys(QShortcut *shortcut)
+    {
+        const QString latin="QWERTYUIOPASDFGHJKLZXCVBNM,.";
+        const QString russian="ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬБЮ";
+        auto keys=shortcut->keys();
+        for (const auto &sequence : shortcut->keys()) {
+            const auto key=sequence[0];
+            const int index=latin.indexOf(QChar(ushort(key.key())));
+            if (index>=0) keys.append(QKeySequence(QKeyCombination(key.keyboardModifiers(),Qt::Key(russian[index].unicode()))));
+        }
+        shortcut->setKeys(keys);
+    }
+
     void showLog()
     {
         QDialog dialog(this);
@@ -1375,7 +1550,8 @@ class Window : public QWidget {
         row->addWidget(close);
         layout->addLayout(row);
         QScopedValueRollback<QPlainTextEdit*> visible(logOutput,output);
-        new QShortcut(QKeySequence("Ctrl+L"),&dialog,[&dialog] { dialog.accept(); });
+        addRussianKeys(new QShortcut(QKeySequence("Ctrl+L"),&dialog,[&dialog] { dialog.accept(); }));
+        addRussianKeys(new QShortcut(QKeySequence("Ctrl+A"),&dialog,[output] { output->selectAll(); }));
         dialog.resize(650,380);
         dialog.exec();
     }
@@ -1398,6 +1574,8 @@ class Window : public QWidget {
     void state(Task next,QString text)
     {
         if (task==Idle && next!=Idle) operationTime.start();
+        transferTime.invalidate();
+        transferBytes=0;
         task=next;
         bool busy=next!=Idle;
         form->setEnabled(!busy);
@@ -1516,11 +1694,10 @@ class Window : public QWidget {
                     const int percent=int(done*100/size);
                     if (last!=percent) {
                         last=percent;
-                        QMetaObject::invokeMethod(this,[this,percent] {
+                        QMetaObject::invokeMethod(this,[this,percent,size] {
                             if (task!=Convert || Media::cancelled) return;
-                            bar->setRange(0,100);
-                            bar->setValue(percent);
-                            bar->setFormat("%p%");
+                            transferBytes=size;
+                            transferProgress(percent);
                         },Qt::QueuedConnection);
                     }
                 }
@@ -1540,6 +1717,13 @@ class Window : public QWidget {
         const auto prefix=QSettings().value("detect_fake_drives",true).toBool()?
             QString():QStringLiteral("~");
         return prefix+passes->currentData().toString();
+    }
+
+    QStringList writerCommand() const
+    {
+        QStringList args={"--disable-internal-agent",writerPath};
+        if (QSettings().value("advisory_lock",false).toBool()) args<<"--flock";
+        return args;
     }
 
     QString selectedIdentity() const
@@ -1579,7 +1763,9 @@ class Window : public QWidget {
             T("MSG_261").replace("%s",QFileInfo(path).fileName()));
         bar->setValue(0);
         bar->setFormat("%p%");
-        QStringList writerArgs={"--disable-internal-agent",writerPath,
+        // Direct transfers report two equal passes, copying and verification.
+        transferBytes=2*(backup?qint64(selected.size):st.st_size);
+        QStringList writerArgs=writerCommand()+QStringList{
             QString::fromLatin1(selected.path+5),selectedIdentity(),QString::number(st.st_size),
             backup?"backup":test->isChecked()?"check":"write"};
         if (!backup && test->isChecked())
@@ -1601,7 +1787,7 @@ class Window : public QWidget {
         session=true;
         directIso=false;
         state(Auth,T("MSG_225"));
-        writer.start("/usr/bin/pkexec",{"--disable-internal-agent",writerPath,
+        writer.start("/usr/bin/pkexec",writerCommand()+QStringList{
             QString::fromLatin1(selected.path+5),selectedIdentity(),QString::number(selected.size),
             "session",Media::maintenance(currentPlan.mode)?QStringLiteral("-"):(currentPlan.mode==Media::Persistent && !currentPlan.extractedPersistence())?currentPlan.input:
                 (currentPlan.mode==Media::Portable || currentPlan.mode==Media::Isolinux)?
@@ -1626,16 +1812,13 @@ class Window : public QWidget {
         directGrub.clear();
         directLiveReply.clear();
         state(Prepare,T("MSG_348").replace("%s",compactImageName()));
+        transferBytes=QFileInfo(currentPlan.input).size();
         job.setFuture(QtConcurrent::run([this,plan=currentPlan,root,dir=temp->path()]() -> QString {
             try {
                 auto progress=[this](int percent) {
                     QMetaObject::invokeMethod(this,[this,percent] {
                         if (task!=Prepare || !directIso || Media::cancelled) return;
-                        bar->setRange(0,percent<0?0:100);
-                        if (percent>=0) {
-                            bar->setValue(percent);
-                            bar->setFormat(T("MSG_348").replace("%s","%p%"));
-                        }
+                        transferProgress(percent);
                     },Qt::QueuedConnection);
                 };
                 if (plan.sector==4096 && (plan.fs=="NTFS" || plan.fs=="exFAT")) {
@@ -1995,17 +2178,32 @@ class Window : public QWidget {
             warning.setDefaultButton(QMessageBox::Cancel);
             if (warning.exec()!=QMessageBox::Ok) return;
         }
+        if (!extraZip.isEmpty()) {
+            if ((p.mode!=Media::Windows && p.mode!=Media::Uefi && p.mode!=Media::Isolinux) ||
+                (p.mode==Media::Uefi && !imageHasEfi && !imageGrub)) {
+                message(t.locale.startsWith("ru")?"ZIP требует режима ISO. Ctrl + ВЫБРАТЬ для отключения.":
+                    "ZIP requires ISO mode. Use Ctrl + SELECT to remove it.");
+                return;
+            }
+            if (fileOnSelectedDisk(extraZip) || !QFileInfo(extraZip).isFile() || !QFileInfo(extraZip).isReadable()) {
+                message(T("MSG_073")+" "+extraZip);
+                return;
+            }
+            p.extraZip=extraZip;
+            // Stage where supported so ZIP errors occur before writing the USB drive.
+            if (p.mode!=Media::Isolinux) p.stageDisk=true;
+        }
         QMessageBox confirm(QMessageBox::Warning,"Fuscus",{},QMessageBox::Ok|QMessageBox::Cancel,this);
         confirm.setTextFormat(Qt::PlainText);
         confirm.setText(T("MSG_003").replace("%s",devices->currentText()));
         confirm.setInformativeText(devices->currentText()+" ("+selectedPath+")\n"+mode->currentText()+"\n"+
-            p.input+
+            p.input+(p.extraZip.isEmpty()?QString():"\nISO + ZIP · "+p.extraZip)+
             (test->isChecked()?"\n"+test->text():""));
         confirm.button(QMessageBox::Cancel)->setText(T("MSG_007"));
         confirm.setDefaultButton(QMessageBox::Cancel);
         if (confirm.exec()!=QMessageBox::Ok) return;
 
-        if (mode->currentData().toInt()==ImageEntry && imageIsIso && imageHybrid &&
+        if (p.extraZip.isEmpty() && mode->currentData().toInt()==ImageEntry && imageIsIso && imageHybrid &&
             (p.mode==Media::Windows || p.mode==Media::Uefi || p.mode==Media::Isolinux)) {
             if (!imageHasEfi && !imageGrub && p.mode!=Media::Isolinux) { launchDirect(input); return; }
             int choice=askHybrid(this,t);
@@ -2222,6 +2420,32 @@ class Window : public QWidget {
     }
 
 public:
+    bool eventFilter(QObject *object,QEvent *event) override
+    {
+        // A focused child may consume the key or Qt may dispatch a shortcut
+        // instead of KeyPress. Neither should count as a standalone Alt.
+        if (event->type()==QEvent::Shortcut || event->type()==QEvent::MouseButtonPress ||
+            event->type()==QEvent::WindowDeactivate) altPressed=false;
+        if (event->type()!=QEvent::KeyPress && event->type()!=QEvent::KeyRelease &&
+            event->type()!=QEvent::ShortcutOverride) return false;
+        auto widget=qobject_cast<QWidget*>(object);
+        if (!widget || widget->window()!=this) return false;
+        auto key=static_cast<QKeyEvent*>(event);
+        if (key->key()!=Qt::Key_Alt) altPressed=false;
+        else if (!key->isAutoRepeat()) {
+            if (event->type()==QEvent::KeyPress) altPressed=!(key->modifiers() & ~Qt::AltModifier);
+            if (event->type()==QEvent::KeyRelease && altPressed) {
+                altPressed=false;
+                if (task!=Idle && transferTime.isValid()) {
+                    reportMode=(reportMode+1)%3;
+                    if (reportMode==1 && !transferBytes) reportMode=2;
+                    showTransfer();
+                }
+            }
+        }
+        return false;
+    }
+
     void showEvent(QShowEvent *event) override
     {
         QWidget::showEvent(event);
@@ -2242,7 +2466,21 @@ public:
             setWindowState(windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen));
     }
 
+    void openStartupImage(const QString &path)
+    {
+        QFileInfo file(path);
+        if (!file.isFile() || !file.isReadable() || !file.size()) {
+            message(T("MSG_064")+" "+path);
+            return;
+        }
+        QScopedValueRollback<bool> lock(choosingTarget,true);
+        openImage(file.absoluteFilePath());
+    }
+
     explicit Window(Catalog &catalog) : t(catalog) {
+        setAcceptDrops(true);
+        label->setAcceptDrops(false);
+        if (auto editor=liveSize->findChild<QLineEdit*>()) editor->setAcceptDrops(false);
         setWindowTitle("Fuscus");
         setWindowIcon(QIcon(":/rufus.ico"));
         setLayoutDirection(QLocale(t.locale).textDirection());
@@ -2506,13 +2744,16 @@ public:
         connect(aboutBtn,&QToolButton::clicked,this,[this] { showAbout(); });
         connect(settingsBtn,&QToolButton::clicked,this,[this] { showSettings(); });
         connect(logBtn,&QToolButton::clicked,this,[this] { showLog(); });
+        statusTimeout.setSingleShot(true);
+        connect(&statusTimeout,&QTimer::timeout,this,[this] { updateCount(disks.size(),true); });
+        qApp->installEventFilter(this);
         // Main message loop shortcuts and PrintStatusTimeout in src/rufus.c.
-        logBtn->setShortcut(QKeySequence("Ctrl+L"));
+        new QShortcut(QKeySequence("Ctrl+L"),this,[this] { showLog(); });
         auto toggle=[this](QString keys,QString name,auto action,bool idleOnly=true) {
             auto shortcut=new QShortcut(QKeySequence(keys),this);
             shortcut->setAutoRepeat(false);
             connect(shortcut,&QShortcut::activated,this,[this,name,action,idleOnly] {
-                if (idleOnly && task!=Idle) return;
+                if (idleOnly && (task!=Idle || choosingTarget)) return;
                 const bool enabled=action();
                 statusMessage(T(enabled?"MSG_250":"MSG_251").replace("%s",T(name)));
             });
@@ -2521,7 +2762,7 @@ public:
             auto key=new QShortcut(QKeySequence(keys),this);
             key->setAutoRepeat(false);
             connect(key,&QShortcut::activated,this,[this,action] {
-                if (task!=Idle || choosingTarget || devices->currentIndex()<0) return;
+                if (task!=Idle || choosingTarget || devices->currentIndex()<0 || devices->currentIndex()>=disks.size()) return;
                 mode->setCurrentIndex(1);
                 setBootOptions();
                 mode->addItem(actionName(action),int(action));
@@ -2549,38 +2790,16 @@ public:
         preference("Alt+Q","MSG_290","ntfs_index");
         preference("Alt+M","MSG_319","ignore_marker");
         preference("Alt+S","MSG_252","size_check",true);
-        // Non-USB devices are inspection-only. They never enter the writer list.
-        auto inventory=[this](const char *keys,int type) {
-            auto key=new QShortcut(QKeySequence(keys),this);
-            key->setAutoRepeat(false);
-            connect(key,&QShortcut::activated,this,[this,type] {
-                if (task!=Idle || choosingTarget) return;
-                QStringList rows;
-                for (const auto &name : QDir("/sys/block").entryList(QDir::Dirs|QDir::NoDotAndDotDot)) {
-                    const auto path=QFileInfo("/sys/block/"+name).canonicalFilePath();
-                    if (path.isEmpty() || path.contains("/usb")) continue;
-                    auto fieldValue=[&](QString field) {
-                        QFile file(path+"/"+field);
-                        return file.open(QIODevice::ReadOnly)?QString::fromLocal8Bit(file.read(256)).simplified():QString();
-                    };
-                    const auto model=fieldValue("device/vendor")+" "+fieldValue("device/model");
-                    const bool vmware=model.contains("vmware",Qt::CaseInsensitive);
-                    const bool virt=vmware || path.contains("/virtio") || name.startsWith("nbd") ||
-                        name.startsWith("loop") || model.contains(QRegularExpression("QEMU|VBOX|Virtual Disk",QRegularExpression::CaseInsensitiveOption));
-                    const auto sectors=fieldValue("size").toULongLong();
-                    if (!sectors || !(type==1?vmware:type==0?virt:!virt && fieldValue("removable")=="1")) continue;
-                    rows<<QString("/dev/%1 · %2 MiB · %3").arg(name).arg(sectors/2048).arg(model);
-                }
-                QMessageBox info(QMessageBox::Information,"Fuscus",t.locale.startsWith("ru")?
-                    "Только просмотр устройств":"Read-only device list",QMessageBox::Ok,this);
-                info.setTextFormat(Qt::PlainText);
-                info.setInformativeText(rows.isEmpty()?T("MSG_061"):rows.join("\n"));
-                info.exec();
+        auto inventory=[&](const char *keys,QString name,bool *enabled) {
+            toggle(keys,name,[this,enabled] {
+                *enabled=!*enabled;
+                refresh(true);
+                return *enabled;
             });
         };
-        inventory("Alt+G",0);
-        inventory("Alt+W",1);
-        inventory("Ctrl+Alt+F",2);
+        inventory("Alt+G",t.locale.startsWith("ru")?"Виртуальные диски":"Virtual disks",&virtualDisks);
+        inventory("Alt+W","VMware",&vmwareDisks);
+        inventory("Ctrl+Alt+F",t.locale.startsWith("ru")?"Съёмные диски вне USB":"Non-USB removable disks",&removableDisks);
         auto createDisk=new QShortcut(QKeySequence("Ctrl+Alt+G"),this);
         createDisk->setAutoRepeat(false);
         connect(createDisk,&QShortcut::activated,this,[this] {
@@ -2632,18 +2851,80 @@ public:
             settings.clear();
             settings.sync();
             if (settings.status()!=QSettings::NoError) { message(T("MSG_249")); return; }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-            QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Unknown);
-#endif
+            applyColorScheme({});
             qApp->exit(43);
         });
-        auto workDirectory=new QShortcut(QKeySequence("Alt+D"),this);
-        workDirectory->setAutoRepeat(false);
-        connect(workDirectory,&QShortcut::activated,this,[this] {
-            const auto path=temp?temp->path():
-                QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-            statusMessage(path);
+        auto clearCache=new QShortcut(QKeySequence("Alt+D"),this);
+        clearCache->setAutoRepeat(false);
+        connect(clearCache,&QShortcut::activated,this,[this] {
+            if (task!=Idle || choosingTarget) return;
+            QScopedValueRollback<bool> lock(choosingTarget,true);
+            const auto location=QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+            if (location.isEmpty() || QFileInfo(location).isSymLink()) { message(T("MSG_065")); return; }
+            const QDir cache(location);
+            QStringList files;
+            for (const auto &name : {"diskcopy.dll","grldr"})
+                if (cache.exists(name)) files<<name;
+            const bool ru=t.locale.startsWith("ru");
+            if (files.isEmpty()) {
+                statusMessage(ru?"Кэш загрузчиков пуст":"Boot file cache is empty");
+                return;
+            }
+            if (QMessageBox::question(this,"Fuscus",(ru?"Удалить из кэша загрузчики?":"Delete cached boot files?")
+                +QString("\n")+files.join(", "),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+            for (const auto &name : files)
+                if (!QFile::remove(cache.filePath(name))) { message(T("MSG_065")); return; }
+            statusMessage(ru?"Кэш загрузчиков очищен":"Boot file cache cleared");
         });
+        auto adjustPriority=[this](int delta) {
+            priority=qBound(-2,priority+delta,2);
+            QSettings().setValue("writer_priority",priority);
+            sendPriority();
+            statusMessage(T("MSG_318").replace("%d",QString::number(priority)));
+        };
+        auto plus=new QShortcut(this);
+        plus->setKeys({QKeySequence("Alt++"),QKeySequence("Alt+="),QKeySequence("Alt+Shift++")});
+        connect(plus,&QShortcut::activated,this,[adjustPriority] { adjustPriority(1); });
+        new QShortcut(QKeySequence("Alt+-"),this,[adjustPriority] { adjustPriority(-1); });
+        preference("Alt+,",t.locale.startsWith("ru")?"Дополнительная блокировка flock":"Additional flock lock",
+            "advisory_lock");
+        new QShortcut(QKeySequence("Alt+X"),this,[this] {
+            if (task!=Idle || choosingTarget) return;
+            auto command=mediaSettings(qEnvironmentVariable("XDG_CURRENT_DESKTOP"));
+            QProcess settings;
+            auto env=QProcessEnvironment::systemEnvironment();
+            if (env.contains("FUSCUS_APPDIR")) env.remove("QT_PLUGIN_PATH");
+            settings.setProcessEnvironment(env);
+            if (!command.isEmpty()) {
+                settings.setProgram(command.takeFirst());
+                settings.setArguments(command);
+                if (settings.startDetached()) return;
+            }
+            statusMessage(t.locale.startsWith("ru")?"Откройте настройки съёмных носителей рабочего стола":
+                "Open your desktop’s removable media settings");
+        });
+        auto releases=[this](const QString &keys,bool previews) {
+            new QShortcut(QKeySequence(keys),this,[this,previews] {
+                if (task!=Idle || choosingTarget) return;
+                QScopedValueRollback<bool> lock(choosingTarget,true);
+                bool cancelled=false;
+                const auto list=Download::githubReleases(this,t,true,&cancelled);
+                if (cancelled) return;
+                const auto url=Download::fuscusRelease(list,previews);
+                if (url.isEmpty()) {
+                    statusMessage(T(list.isEmpty()?"MSG_245":"MSG_247"));
+                    return;
+                }
+                const auto title=t.locale.startsWith("ru")?"Открыть выпуск Fuscus на GitHub?":
+                    "Open the Fuscus release on GitHub?";
+                QMessageBox box(QMessageBox::Question,"Fuscus",title,QMessageBox::Yes|QMessageBox::No,this);
+                box.setTextFormat(Qt::PlainText);
+                box.setInformativeText(url.toString(QUrl::FullyEncoded));
+                if (box.exec()==QMessageBox::Yes && !QDesktopServices::openUrl(url)) statusMessage(url.toString());
+            });
+        };
+        releases("Alt+Y",false);
+        releases("Ctrl+Alt+Y",true);
         auto opticalImage=new QShortcut(QKeySequence("Alt+O"),this);
         opticalImage->setAutoRepeat(false);
         connect(opticalImage,&QShortcut::activated,this,[this] { saveOpticalImage(); });
@@ -2657,14 +2938,13 @@ public:
             listUsb->toggle();
             return listUsb->isChecked();
         });
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-        toggle("Ctrl+Alt+D",tr("Dark mode"),[] {
-            const bool dark=QGuiApplication::styleHints()->colorScheme()!=Qt::ColorScheme::Dark;
-            QSettings().setValue("color_scheme",dark?"dark":"light");
-            QGuiApplication::styleHints()->setColorScheme(dark?Qt::ColorScheme::Dark:Qt::ColorScheme::Light);
+        toggle("Ctrl+Alt+D",t.locale.startsWith("ru")?"Тёмная тема":"Dark mode",[] {
+            const bool dark=QApplication::palette().color(QPalette::Window).lightness()>127;
+            const QString scheme=dark?"dark":"light";
+            QSettings().setValue("color_scheme",scheme);
+            applyColorScheme(scheme);
             return dark;
         });
-#endif
         toggle("Ctrl+Alt+E","MSG_347",[this] {
             expertMode=!expertMode;
             QSettings().setValue("expert_mode",expertMode);
@@ -2722,6 +3002,10 @@ public:
             }
             return isoEnabled;
         });
+        for (auto shortcut : findChildren<QShortcut*>(QString(),Qt::FindDirectChildrenOnly)) {
+            shortcut->setAutoRepeat(false);
+            addRussianKeys(shortcut);
+        }
         bottom->addWidget(langBtn);
         bottom->addWidget(aboutBtn);
         bottom->addWidget(settingsBtn);
@@ -2787,7 +3071,7 @@ public:
         connect(saveBtn,&QToolButton::clicked,this,[this] {
             if (task!=Idle || choosingTarget) return;
             QScopedValueRollback<bool> lock(choosingTarget,true);
-            if (devices->currentIndex()<0) { message(T("MSG_061")); return; }
+            if (devices->currentIndex()<0 || devices->currentIndex()>=disks.size()) { message(T("MSG_061")); return; }
             selected=disks.at(devices->currentIndex());
             selectedPath=selected.path;
             QString path=QFileDialog::getSaveFileName(this,T("MSG_095"),"fuscus.img",
@@ -2948,11 +3232,7 @@ int main(int argc,char **argv)
     QApplication::setStyle("Fusion");
     app.setOrganizationName("B1ackOS");
     app.setApplicationName("Fuscus");
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-    const auto colorScheme=QSettings().value("color_scheme").toString();
-    if (colorScheme=="dark" || colorScheme=="light")
-        QGuiApplication::styleHints()->setColorScheme(colorScheme=="dark"?Qt::ColorScheme::Dark:Qt::ColorScheme::Light);
-#endif
+    applyColorScheme(QSettings().value("color_scheme").toString());
     app.setWindowIcon(QIcon(":/rufus.ico"));
     if (app.arguments().contains("--smoke-test")) {
         QTemporaryDir config;
@@ -3024,9 +3304,14 @@ int main(int argc,char **argv)
     }
     Catalog catalog;
     QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+    QString argument=app.arguments().value(1);
     for (;;) {
         Window window(catalog);
         window.show();
+        if (!argument.isEmpty() && !argument.startsWith('-')) {
+            window.openStartupImage(argument);
+            argument.clear();
+        }
         int rc=app.exec();
         if (rc==43) catalog=Catalog();
         else if (rc!=42) return rc;

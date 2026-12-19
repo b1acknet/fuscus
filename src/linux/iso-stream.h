@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Rock Ridge extraction onto filesystems that cannot store symbolic links.
-inline void streamLinuxIso(const Plan &p,const QString &root,
-                           const std::function<void(int)> &progress)
+inline void streamArchive(const Plan &p,const QString &root,
+                           const std::function<void(int)> &progress,bool zip=false)
 {
     std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(),archive_read_free);
     require(bool(reader),"MSG_064");
-    archive_read_support_format_iso9660(reader.get());
-    if (!p.joliet)
+    if (zip) archive_read_support_format_zip(reader.get());
+    else archive_read_support_format_iso9660(reader.get());
+    if (!zip && !p.joliet)
         require(archive_read_set_options(reader.get(),"iso9660:!joliet")==ARCHIVE_OK,"MSG_081");
-    if (!p.rockRidge)
+    if (!zip && !p.rockRidge)
         require(archive_read_set_options(reader.get(),"iso9660:!rockridge")==ARCHIVE_OK,"MSG_081");
-    const auto source=QFile::encodeName(p.input);
+    const auto source=QFile::encodeName(zip?p.extraZip:p.input);
+    qint64 remaining=p.size;
     require(archive_read_open_filename(reader.get(),source.constData(),256*1024)==ARCHIVE_OK,"MSG_081");
 
     auto relative=[](QString name) {
@@ -36,13 +38,23 @@ inline void streamLinuxIso(const Plan &p,const QString &root,
         const char *name=archive_entry_pathname_utf8(entry);
         require(name,"MSG_073");
         const QString path=relative(QString::fromUtf8(name));
+        if (zip) {
+            require(!archive_entry_symlink(entry) && !archive_entry_hardlink(entry) &&
+                (archive_entry_filetype(entry)==AE_IFREG || archive_entry_filetype(entry)==AE_IFDIR),"MSG_073");
+            // An ISO may already have populated parent directories.
+            QString parent=root;
+            for (const auto &part : path.split('/')) {
+                parent+="/"+part;
+                require(!QFileInfo(parent).isSymLink(),"MSG_073");
+            }
+        }
         if (path==".") continue;
         const QString destination=root+"/"+path;
         require(QDir().mkpath(QFileInfo(destination).absolutePath()),"MSG_065");
         const char *link=archive_entry_symlink_utf8(entry);
         const char *hard=archive_entry_hardlink_utf8(entry);
         const auto kind=archive_entry_filetype(entry);
-        const bool preserveTime=p.preserveIsoTimes && archive_entry_mtime_is_set(entry);
+        const bool preserveTime=!zip && p.preserveIsoTimes && archive_entry_mtime_is_set(entry);
         const timespec mtime={archive_entry_mtime(entry),archive_entry_mtime_nsec(entry)};
         if (link || hard) {
             const QString target=QString::fromUtf8(link?link:hard);
@@ -64,6 +76,10 @@ inline void streamLinuxIso(const Plan &p,const QString &root,
                 const auto bytes=archive_read_data(reader.get(),block.data(),block.size());
                 require(bytes>=0,"MSG_064");
                 if (!bytes) break;
+                if (zip) {
+                    require(bytes<=remaining,"MSG_089");
+                    remaining-=bytes;
+                }
                 require(output.write(block.constData(),bytes)==bytes,"MSG_065");
                 if (progress && imageSize>0) {
                     const auto pos=archive_filter_bytes(reader.get(),0);

@@ -8,16 +8,40 @@
 #include <signal.h>
 #include <poll.h>
 #include <sys/mount.h>
+#include <sys/socket.h>
+#include <sys/resource.h>
+#include <sys/file.h>
 
 #define WRITE_RETRIES 4
 #define CEILING_ALIGN(x,y) ((((x)+(y)-1)/(y))*(y))
 #define BLOCK (4*1024*1024)
 static unsigned char buf[BLOCK];
 
+static int lockDisk(int fd,int advisory)
+{
+    return !advisory || flock(fd,LOCK_EX|LOCK_NB)==0;
+}
+
 static int cancelled(void)
 {
-    struct pollfd channel={.fd=STDOUT_FILENO,.events=0};
-    return poll(&channel,1,0)>0 && (channel.revents & (POLLERR|POLLHUP|POLLNVAL));
+    struct pollfd channel={.fd=STDOUT_FILENO,.events=POLLIN};
+    if (poll(&channel,1,0)<=0) return 0;
+    if (channel.revents & (POLLERR|POLLHUP|POLLNVAL)) return 1;
+    // The GUI sends only a bounded priority level on the progress socket.
+    // Keep stdin exclusively for image bytes and session commands.
+    if (channel.revents & POLLIN) {
+        char levels[64];
+        ssize_t count=recv(STDOUT_FILENO,levels,sizeof levels,MSG_DONTWAIT);
+        if (count==0) return 1;
+        if (count>0) {
+            char level=levels[count-1];
+            if (level>='0' && level<='4' && setpriority(PRIO_PROCESS,0,('2'-level)*2)) {
+                puts("PRIORITY_ERROR");
+                if (fflush(stdout)) return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 /* Unmount mounted partitions of the target disk before and after a write.
@@ -390,6 +414,8 @@ int main(int argc, char **argv)
 {
     signal(SIGPIPE,SIG_IGN);
     signal(SIGTERM,SIG_DFL);
+    int advisory=argc>1 && !strcmp(argv[1],"--flock");
+    if (advisory) { --argc; ++argv; }
     Disk disk;
     struct stat st;
     u64 seq, capacity;
@@ -421,6 +447,13 @@ int main(int argc, char **argv)
     if (!sameDisk(&disk)) return 2;
     int fd=open(disk.path,(backup?O_RDONLY:O_RDWR)|O_EXCL|O_NOFOLLOW|O_CLOEXEC);
     if (fd<0) return 7;
+    // Coordinate with udev while holding the original whole-disk descriptor.
+    // Never relax the kernel's exclusive open or the identity checks.
+    if (!lockDisk(fd,advisory)) {
+        perror("flock");
+        close(fd);
+        return 7;
+    }
     if (ioctl(fd,BLKGETDISKSEQ,&seq) || seq!=disk.seq ||
         ioctl(fd,BLKGETSIZE64,&capacity) || capacity!=disk.size ||
         ioctl(fd,BLKSSZGET,&sector) || sector!=disk.sector) {

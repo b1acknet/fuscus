@@ -40,7 +40,7 @@ Run Fuscus as a regular user. Disk writes require `pkexec` and a graphical polki
 > **Writing erases all data on the selected drive.** Back up your files to another disk and keep the source image there too.
 
 1. Connect the USB drive, close any files open on it, and unmount its partitions.
-2. Choose the drive under **Device**. Click **SELECT** and open your image.
+2. Choose the drive under **Device**. Drop the image onto the Fuscus window or launcher or open it with **SELECT**.
 3. Review the settings. For a Windows installer, choose **Standard Windows installation**.
 4. Click **START**. Check the model, capacity, and device path in the confirmation dialog. Confirm only if all three match your drive.
 5. If prompted to choose between **ISO** and **DD**, [compare the modes](#iso-or-dd). Wait for writing and verification to finish, then safely eject the drive.
@@ -88,11 +88,37 @@ fuscus --windows-cli 11-x64 --list-editions
 
 | Shortcut | Action |
 | :--- | :--- |
-| <kbd>Ctrl</kbd> + <kbd>L</kbd> | Open the operation log |
-| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>G</kbd> | Create a GPT virtual disk in IMG, VHD, or VHDX format |
-| <kbd>Alt</kbd> + <kbd>E</kbd> | Toggle experimental BIOS and UEFI boot for Windows on MBR |
+| Ctrl+L, Ctrl+A in the log | Open or close the log, select all log text |
+| Ctrl+P | Save the log on exit |
+| Ctrl + SELECT button | Add a ZIP to an extracted ISO. Press again to remove the archive |
+| Alt | During copying, cycle through percentage, average speed and estimated time remaining when available |
+| Alt+plus, Alt+minus | Raise or lower the writer process priority |
+| Alt+comma | Toggle an additional advisory disk lock with `flock` |
+| Alt+A, Alt+E | Rufus MBR for Windows, dual BIOS and UEFI boot for Windows on MBR |
+| Alt+B, Alt+F | Capacity checks during bad block tests, USB HDD detection |
+| Alt+C, Alt+P | Reset USB without cycling power, switch GPT partition type between ESP and Basic Data |
+| Alt+D, Alt+R | Clear cached boot files or reset settings after confirmation |
+| Alt+G, Alt+W, Ctrl+Alt+F | Show or hide virtual disks, VMware disks and non-USB removable devices in the device list. Read only |
+| Alt+H, Alt+I | SHA-512 calculation, ISO recognition |
+| Alt+J, Alt+K, Alt+T | Joliet, Rock Ridge and file timestamp preservation during streamed ISO9660 extraction |
+| Alt+L, Alt+M | Large FAT32 on small drives, ignore the hybrid image boot marker |
+| Alt+N, Alt+Q | NTFS compression and indexing |
+| Alt+O | Save an optical disc as an ISO |
+| Alt+S, Alt+V | Preliminary ISO size check, stage a temporary image before authorization |
+| Alt+U, Alt+period | Size units, USB diagnostics in the log |
+| Alt+X | Open the desktop’s removable media settings |
+| Alt+Y, Ctrl+Alt+Y | Look up a stable Fuscus release on GitHub or include prereleases |
+| Alt+Z, Ctrl+Alt+Z | Zero with verification or skip blocks that are already zero |
+| Ctrl+Alt+D, Ctrl+Alt+E | Dark theme, expert mode |
+| Ctrl+Alt+G | Create a GPT virtual disk in IMG, VHD, or VHDX format |
 
-Zeroing a drive, resetting USB, and changing the type of the first GPT partition all require **START** and confirmation.
+Dropping files selects the first local file. An additional ZIP requires ISO extraction mode. Its files must have new names. Windows and UEFI images with a ZIP need space on disk for a temporary image.
+
+Zeroing, USB reset and partition type changes require **START** and confirmation. Desktop shortcuts may intercept some combinations.
+
+On Linux, Alt+C uses `USBDEVFS_RESET` for a USB device with one interface and one disk. Alt+V stages an image on disk using Linux tools before authorization. Alt+R resets Fuscus settings through Qt. The additional [flock lock](https://systemd.io/BLOCK_DEVICE_LOCKING/) is off by default and lasts while the writer holds the original disk descriptor. Exclusive opening with `O_EXCL` remains in effect.
+
+Alt+X opens the KDE Plasma automounter, GNOME Applications or the Xfce or Cinnamon removable media settings. Fuscus leaves system settings unchanged. Alt+Y and Ctrl+Alt+Y request up to 20 releases through the [GitHub API](https://docs.github.com/en/rest/releases/releases). Opening a release page requires confirmation. Updates are never installed automatically.
 
 </details>
 
@@ -100,7 +126,7 @@ Zeroing a drive, resetting USB, and changing the type of the first GPT partition
 
 - **Windows To Go** is experimental. It requires compatible Windows media with WinPE and QEMU. UEFI boot also needs OVMF or AAVMF firmware for the target architecture.
 - **ReFS** requires a trusted x64 WinPE image with ReFS support. Formatting can finish without creating a valid file system.
-- **Secure Boot.** Your firmware may reject an EFI loader even if its signature passes verification in Fuscus.
+- **Secure Boot.** Fuscus 4.17+b1ack+2026.12.19 successfully booted the B1ackOS amd64 installer twice from a virtual GPT/FAT32 USB drive with Secure Boot enabled in OVMF. When you select an ISO, Fuscus checks EFI loaders and logs certificate diagnostics (Ctrl+L). Certificate expiry, revocation and booting on a particular firmware are separate checks. See [test results](TODO.md#en).
 - **BIOS on 4Kn drives.** GRUB 2 and Syslinux boot tests ran in QEMU. Testing on physical drives with 4096-byte logical sectors is still pending.
 
 [Open tasks and test plan](TODO.md#en) · [Report a bug](https://github.com/b1acknet/fuscus/issues)
@@ -116,7 +142,7 @@ case "$(dpkg --print-architecture)" in
   amd64|arm64) sudo apt install qt6-webengine-dev ;;
 esac
 ./dpkg-build --no-sign
-sudo apt install "../fuscus_4.17+b1ack_$(dpkg --print-architecture).deb"
+sudo apt install "../fuscus_$(dpkg-parsechangelog -SVersion)_$(dpkg --print-architecture).deb"
 fuscus
 ```
 
