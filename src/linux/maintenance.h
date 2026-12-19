@@ -24,6 +24,7 @@ static int zeroVolume(int fd,u64 size,int fast,const Disk *disk)
     }
     return 0;
 }
+#ifndef TEST
 #include <linux/usbdevice_fs.h>
 static int usbField(const char *root,const char *name,unsigned *a,unsigned *b)
 {
@@ -103,3 +104,4 @@ static int toggleEsp(int fd,const Disk *disk)
         memcmp(header+16,first+16,unit-16)) return 7;
     return 0;
 }
+#endif

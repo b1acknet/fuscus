@@ -8,40 +8,16 @@
 #include <signal.h>
 #include <poll.h>
 #include <sys/mount.h>
-#include <sys/socket.h>
-#include <sys/resource.h>
-#include <sys/file.h>
 
 #define WRITE_RETRIES 4
 #define CEILING_ALIGN(x,y) ((((x)+(y)-1)/(y))*(y))
 #define BLOCK (4*1024*1024)
 static unsigned char buf[BLOCK];
 
-static int lockDisk(int fd,int advisory)
-{
-    return !advisory || flock(fd,LOCK_EX|LOCK_NB)==0;
-}
-
 static int cancelled(void)
 {
-    struct pollfd channel={.fd=STDOUT_FILENO,.events=POLLIN};
-    if (poll(&channel,1,0)<=0) return 0;
-    if (channel.revents & (POLLERR|POLLHUP|POLLNVAL)) return 1;
-    // The GUI sends only a bounded priority level on the progress socket.
-    // Keep stdin exclusively for image bytes and session commands.
-    if (channel.revents & POLLIN) {
-        char levels[64];
-        ssize_t count=recv(STDOUT_FILENO,levels,sizeof levels,MSG_DONTWAIT);
-        if (count==0) return 1;
-        if (count>0) {
-            char level=levels[count-1];
-            if (level>='0' && level<='4' && setpriority(PRIO_PROCESS,0,('2'-level)*2)) {
-                puts("PRIORITY_ERROR");
-                if (fflush(stdout)) return 1;
-            }
-        }
-    }
-    return 0;
+    struct pollfd channel={.fd=STDOUT_FILENO,.events=0};
+    return poll(&channel,1,0)>0 && (channel.revents & (POLLERR|POLLHUP|POLLNVAL));
 }
 
 /* Unmount mounted partitions of the target disk before and after a write.
@@ -342,6 +318,12 @@ static int surfaceWithTags(int fd, u64 size, const SurfaceProfile *profile, int 
     return 0;
 }
 
+#ifdef TEST
+static int surface(int fd,u64 size,const SurfaceProfile *profile)
+{
+    return surfaceWithTags(fd,size,profile,1);
+}
+#endif
 
 static int readCommand(char *cmd, size_t size)
 {
@@ -364,7 +346,9 @@ static int readCommand(char *cmd, size_t size)
     return (int)length;
 }
 
+#ifndef TEST
 static int openCallerImage(const char *path);
+#endif
 
 static int writePrepared(const char *cmd, const char *path, int fd, u64 capacity, unsigned sector)
 {
@@ -376,7 +360,11 @@ static int writePrepared(const char *cmd, const char *path, int fd, u64 capacity
         profile=profileFor(cmd+12);
         if (!profile) return 9;
     }
+#ifdef TEST
+    int src=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+#else
     int src=openCallerImage(path);
+#endif
     if (src<0) {
         fprintf(stderr,"open %s: %s\n",path,strerror(errno));
         return 3;
@@ -391,16 +379,17 @@ static int writePrepared(const char *cmd, const char *path, int fd, u64 capacity
     return rc;
 }
 
+#ifndef TEST
 #include "direct-iso.h"
 #include "direct-persistence.h"
 #include "direct-portable.h"
+#endif
 #include "maintenance.h"
+#ifndef TEST
 int main(int argc, char **argv)
 {
     signal(SIGPIPE,SIG_IGN);
     signal(SIGTERM,SIG_DFL);
-    int advisory=argc>1 && !strcmp(argv[1],"--flock");
-    if (advisory) { --argc; ++argv; }
     Disk disk;
     struct stat st;
     u64 seq, capacity;
@@ -432,13 +421,6 @@ int main(int argc, char **argv)
     if (!sameDisk(&disk)) return 2;
     int fd=open(disk.path,(backup?O_RDONLY:O_RDWR)|O_EXCL|O_NOFOLLOW|O_CLOEXEC);
     if (fd<0) return 7;
-    // Coordinate with udev while holding the original whole-disk descriptor.
-    // Never relax the kernel's exclusive open or the identity checks.
-    if (!lockDisk(fd,advisory)) {
-        perror("flock");
-        close(fd);
-        return 7;
-    }
     if (ioctl(fd,BLKGETDISKSEQ,&seq) || seq!=disk.seq ||
         ioctl(fd,BLKGETSIZE64,&capacity) || capacity!=disk.size ||
         ioctl(fd,BLKSSZGET,&sector) || sector!=disk.sector) {
@@ -476,3 +458,4 @@ int main(int argc, char **argv)
     if (close(fd) && !rc) rc=4;
     return backup?rc:finishWrite(&disk,rc);
 }
+#endif

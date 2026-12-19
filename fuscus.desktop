@@ -2,8 +2,7 @@
 Name=Fuscus
 Comment=Create and verify bootable USB drives
 Comment[ru]=Запись образов на USB-накопители
-Exec=fuscus %f
-MimeType=application/x-cd-image;application/x-raw-disk-image;
+Exec=fuscus
 Icon=rufus
 Terminal=false
 Type=Application

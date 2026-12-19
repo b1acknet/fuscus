@@ -68,22 +68,20 @@ inline QString refreshReferenceDbx(QWidget *parent,Catalog &t)
     return results.join("\n");
 }
 
-inline QJsonArray githubReleases(QWidget *parent,Catalog &t,bool fuscus,bool *cancelled=nullptr)
+inline QStringList shellReleases(QWidget *parent,Catalog &t)
 {
-    const auto repo=fuscus?"b1acknet/fuscus":"pbatard/UEFI-Shell";
-    QProgressDialog progress(fuscus?t("MSG_243"):t("MSG_085").replace("%s","UEFI Shell"),t("MSG_007"),0,0,parent);
+    QProgressDialog progress(t("MSG_085").replace("%s","UEFI Shell"),t("MSG_007"),0,0,parent);
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(0);
     QProcess curl;
     curl.start(curlPath(),{"-q","--fail","--silent","--proto","=https",
         "--connect-timeout","10","--max-time","30","--max-filesize","2097152",
-        "--",QString("https://api.github.com/repos/%1/releases?per_page=20").arg(repo)});
+        "--","https://api.github.com/repos/pbatard/UEFI-Shell/releases?per_page=20"});
     QByteArray data;
     while (!curl.waitForFinished(100) && curl.state()!=QProcess::NotRunning) {
         data+=curl.readAllStandardOutput();
         QApplication::processEvents();
         if (progress.wasCanceled() || data.size()>2*Media::MiB) {
-            if (cancelled) *cancelled=progress.wasCanceled();
             curl.kill();
             curl.waitForFinished();
             return {};
@@ -92,26 +90,8 @@ inline QJsonArray githubReleases(QWidget *parent,Catalog &t,bool fuscus,bool *ca
     data+=curl.readAllStandardOutput();
     if (curl.exitStatus()!=QProcess::NormalExit || curl.exitCode() || data.size()>2*Media::MiB)
         return {};
-    return QJsonDocument::fromJson(data).array();
-}
-
-inline QUrl fuscusRelease(const QJsonArray &releases,bool includePreviews)
-{
-    for (const auto &release : releases) {
-        const auto item=release.toObject();
-        if (item["draft"].toBool(true) || (!includePreviews && item["prerelease"].toBool(true))) continue;
-        const QUrl url(item["html_url"].toString());
-        if (validUrl(url) && url.host()=="github.com" && url.port()==-1 && !url.hasQuery() &&
-            url.path().startsWith("/b1acknet/fuscus/releases/tag/") && !url.fileName().isEmpty() &&
-            url.adjusted(QUrl::NormalizePathSegments)==url) return url;
-    }
-    return {};
-}
-
-inline QStringList shellReleases(QWidget *parent,Catalog &t)
-{
     QStringList links;
-    for (const auto &release : githubReleases(parent,t,false)) {
+    for (const auto &release : QJsonDocument::fromJson(data).array()) {
         const auto item=release.toObject();
         if (item["draft"].toBool()) continue;
         for (const auto &asset : item["assets"].toArray()) {
