@@ -36,6 +36,7 @@ protected:
 inline QString selectWindowsIso(QWidget *parent,const QUrl &page,Catalog &t)
 {
     QDialog dialog(parent);
+    TaskbarProgress taskbar(parent?parent:&dialog);
     dialog.setWindowTitle(t("IDC_DOWNLOAD")+" — Microsoft");
     const auto available=dialog.screen()->availableGeometry().size();
     dialog.resize(QSize(940,720).boundedTo(available*0.9));
@@ -58,6 +59,7 @@ inline QString selectWindowsIso(QWidget *parent,const QUrl &page,Catalog &t)
     layout->addWidget(controls);
     QObject::connect(controls,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     auto *progress=new QProgressBar(&dialog);
+    QObject::connect(progress,&QProgressBar::valueChanged,&dialog,[&](int value) { taskbar.set(value); });
     progress->hide();
     layout->insertWidget(1,progress);
     QObject::connect(&profile,&QWebEngineProfile::downloadRequested,&dialog,[&](QWebEngineDownloadRequest *request) {
@@ -104,6 +106,7 @@ inline QString selectWindowsIso(QWidget *parent,const QUrl &page,Catalog &t)
             if (state==QWebEngineDownloadRequest::DownloadRequested ||
                 state==QWebEngineDownloadRequest::DownloadInProgress) return;
             active.clear();
+            taskbar.set(-1);
             progress->hide();
             if (state==QWebEngineDownloadRequest::DownloadCompleted) {
                 const auto size=QFileInfo(pending).size();

@@ -1,3 +1,11 @@
+fuscus (4.17+b1ack+2026.12.19.1) unstable; urgency=medium
+
+  * Show task progress on KDE Plasma and Cinnamon X11 panels, including
+    minimized windows. Restore the original icon on completion or cancel.
+  * Report checksum progress and mirror Windows ISO download percentages.
+
+ -- B1ackOS <support@b1ack.net>  Sat, 19 Dec 2026 22:15:00 +0400
+
 fuscus (4.17+b1ack+2026.12.19) unstable; urgency=medium
 
   * Accept local image drops in the main window and open images passed by

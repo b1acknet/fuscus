@@ -2,7 +2,7 @@ Source: fuscus
 Section: utils
 Priority: optional
 Maintainer: B1ackOS <support@b1ack.net>
-Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev-tools, qt6-base-dev, qt6-webengine-dev [amd64 arm64], libarchive-dev, libssl-dev, libfwnt-dev, linux-libc-dev
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev-tools, qt6-base-dev, libxcb1-dev, qt6-webengine-dev [amd64 arm64], libarchive-dev, libssl-dev, libfwnt-dev, linux-libc-dev
 Homepage: https://b1ack.net
 Standards-Version: 4.7.2
 Rules-Requires-Root: no

@@ -1,6 +1,6 @@
 # <img src="res/icons/64x64/rufus.png" width="40" align="middle" alt=""> Fuscus for Linux
 
-**[Download](https://github.com/b1acknet/fuscus/releases/tag/pre)** &nbsp;·&nbsp; [Write a USB drive](#write-a-usb-drive) &nbsp;·&nbsp; [Build](#build-from-source) &nbsp;·&nbsp; [Roadmap](TODO.md#en) &nbsp;·&nbsp; [Русский](README_ru.md)
+**[Download](https://github.com/b1acknet/fuscus/releases/tag/v4.17-b1ack-2026.12.19.1)** &nbsp;·&nbsp; [Write a USB drive](#write-a-usb-drive) &nbsp;·&nbsp; [Build](#build-from-source) &nbsp;·&nbsp; [Roadmap](TODO.md#en) &nbsp;·&nbsp; [Русский](README_ru.md)
 
 <img align="right" width="36%" src="screenshot.png" alt="Fuscus showing boot selection and formatting options">
 
@@ -8,13 +8,15 @@
 
 ## Download Fuscus
 
-[**4.17~pre**](https://github.com/b1acknet/fuscus/releases/tag/pre) is a pre-release. Choose the architecture of the computer that will run Fuscus.
+[**4.17+b1ack+2026.12.19.1**](https://github.com/b1acknet/fuscus/releases/tag/v4.17-b1ack-2026.12.19.1) is a pre-release. Choose the architecture of the computer that will run Fuscus.
 
 | Architecture | Portable | Debian |
 | :--- | :---: | :---: |
-| **amd64** · 64-bit Intel and AMD | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-amd64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_amd64.deb) |
-| **arm64** · 64-bit ARM | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-arm64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_arm64.deb) |
-| **i386** · 32-bit x86 | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-i386.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_i386.deb) |
+| **amd64** · 64-bit Intel and AMD | [AppImage](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/Fuscus-amd64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/fuscus_4.17%2Bb1ack%2B2026.12.19.1_amd64.deb) |
+| **arm64** · 64-bit ARM | [AppImage](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/Fuscus-arm64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/fuscus_4.17%2Bb1ack%2B2026.12.19.1_arm64.deb) |
+| **i386** · 32-bit x86 | [AppImage](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/Fuscus-i386.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/fuscus_4.17%2Bb1ack%2B2026.12.19.1_i386.deb) |
+
+When a percentage is available, Fuscus shows progress on the taskbar in KDE Plasma and Cinnamon (X11), even while minimized. For Plasma, install the DEB or register fuscus.desktop with your desktop environment.
 
 On Debian, run `dpkg --print-architecture` to check your architecture.
 
@@ -28,7 +30,7 @@ chmod +x Fuscus-amd64.AppImage
 Install the **DEB package** with APT from the folder containing the downloaded file.
 
 ```sh
-sudo apt install "./fuscus_4.17+b1ack_$(dpkg --print-architecture).deb"
+sudo apt install "./fuscus_4.17+b1ack+2026.12.19.1_$(dpkg --print-architecture).deb"
 fuscus
 ```
 
@@ -137,7 +139,7 @@ On Debian amd64, arm64, or i386, run these commands from the repository root.
 
 ```sh
 sudo apt install build-essential dpkg-dev debhelper pkgconf \
-  qt6-base-dev qt6-base-dev-tools libarchive-dev libssl-dev libfwnt-dev linux-libc-dev
+  qt6-base-dev qt6-base-dev-tools libxcb1-dev libarchive-dev libssl-dev libfwnt-dev linux-libc-dev
 case "$(dpkg --print-architecture)" in
   amd64|arm64) sudo apt install qt6-webengine-dev ;;
 esac

@@ -1,6 +1,6 @@
 # <img src="res/icons/64x64/rufus.png" width="40" align="middle" alt=""> Fuscus для Linux
 
-**[Скачать](https://github.com/b1acknet/fuscus/releases/tag/pre)** &nbsp;·&nbsp; [Запись на флешку](#запись-на-флешку) &nbsp;·&nbsp; [Сборка](#сборка-из-исходников) &nbsp;·&nbsp; [Планы](TODO.md#ru) &nbsp;·&nbsp; [English](README.md)
+**[Скачать](https://github.com/b1acknet/fuscus/releases/tag/v4.17-b1ack-2026.12.19.1)** &nbsp;·&nbsp; [Запись на флешку](#запись-на-флешку) &nbsp;·&nbsp; [Сборка](#сборка-из-исходников) &nbsp;·&nbsp; [Планы](TODO.md#ru) &nbsp;·&nbsp; [English](README.md)
 
 <img align="right" width="36%" src="screenshot.png" alt="Главное окно Fuscus с настройками загрузки и форматирования">
 
@@ -8,13 +8,15 @@
 
 ## Скачать Fuscus
 
-Предварительный выпуск [**4.17~pre**](https://github.com/b1acknet/fuscus/releases/tag/pre). Выберите архитектуру компьютера, на котором запустите программу.
+Предварительный выпуск [**4.17+b1ack+2026.12.19.1**](https://github.com/b1acknet/fuscus/releases/tag/v4.17-b1ack-2026.12.19.1). Выберите архитектуру компьютера, на котором запустите программу.
 
 | Архитектура | Без установки | Debian |
 | :--- | :---: | :---: |
-| **amd64** · Intel и AMD, 64 бита | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-amd64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_amd64.deb) |
-| **arm64** · ARM, 64 бита | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-arm64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_arm64.deb) |
-| **i386** · x86, 32 бита | [AppImage](https://github.com/b1acknet/fuscus/releases/download/pre/Fuscus-i386.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/pre/fuscus_4.17%2Bb1ack_i386.deb) |
+| **amd64** · Intel и AMD, 64 бита | [AppImage](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/Fuscus-amd64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/fuscus_4.17%2Bb1ack%2B2026.12.19.1_amd64.deb) |
+| **arm64** · ARM, 64 бита | [AppImage](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/Fuscus-arm64.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/fuscus_4.17%2Bb1ack%2B2026.12.19.1_arm64.deb) |
+| **i386** · x86, 32 бита | [AppImage](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/Fuscus-i386.AppImage) | [DEB](https://github.com/b1acknet/fuscus/releases/download/v4.17-b1ack-2026.12.19.1/fuscus_4.17%2Bb1ack%2B2026.12.19.1_i386.deb) |
+
+Если известен процент выполнения, Fuscus показывает прогресс на панели задач KDE Plasma и Cinnamon (X11), даже когда окно свёрнуто. Для Plasma установите DEB или зарегистрируйте fuscus.desktop в меню приложений.
 
 В Debian архитектуру покажет `dpkg --print-architecture`.
 
@@ -28,7 +30,7 @@ chmod +x Fuscus-amd64.AppImage
 **Пакет DEB** установите через APT из папки загрузки.
 
 ```sh
-sudo apt install "./fuscus_4.17+b1ack_$(dpkg --print-architecture).deb"
+sudo apt install "./fuscus_4.17+b1ack+2026.12.19.1_$(dpkg --print-architecture).deb"
 fuscus
 ```
 
@@ -137,7 +139,7 @@ Alt+X открывает панель автомонтирования KDE Plasm
 
 ```sh
 sudo apt install build-essential dpkg-dev debhelper pkgconf \
-  qt6-base-dev qt6-base-dev-tools libarchive-dev libssl-dev libfwnt-dev linux-libc-dev
+  qt6-base-dev qt6-base-dev-tools libxcb1-dev libarchive-dev libssl-dev libfwnt-dev linux-libc-dev
 case "$(dpkg --print-architecture)" in
   amd64|arm64) sudo apt install qt6-webengine-dev ;;
 esac

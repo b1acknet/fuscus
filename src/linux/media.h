@@ -30,7 +30,7 @@
 #include <errno.h>
 
 namespace Media {
-inline constexpr char version[]="4.17+b1ack+2026.12.19";
+inline constexpr char version[]="4.17+b1ack+2026.12.19.1";
 using Size = qint64;
 inline std::atomic_bool cancelled{false};
 constexpr Size MiB = 1048576;

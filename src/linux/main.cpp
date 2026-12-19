@@ -80,9 +80,10 @@ static QString digest(const QString &path)
 
 #include "media.h"
 #include "catalog.h"
+#include "taskbar.h"
 #include "download.h"
 
-static QString hashes(QString path,bool extra)
+static QString hashes(QString path,bool extra,const std::function<void(int)> &progress={})
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return file.errorString();
@@ -90,6 +91,8 @@ static QString hashes(QString path,bool extra)
                        sha512(QCryptographicHash::Sha512);
     HASH_CONTEXT h;
     sha256_init(&h);
+    const auto size=file.size();
+    int last=-1;
     while (!file.atEnd()) {
         if (Media::cancelled) return {};
         auto bytes=file.read(4*Media::MiB);
@@ -97,6 +100,10 @@ static QString hashes(QString path,bool extra)
         md5.addData(bytes);
         sha1.addData(bytes);
         if (extra) sha512.addData(bytes);
+        if (progress && size>0) {
+            const int pc=int(100.0*file.pos()/size);
+            if (pc!=last) progress(last=pc);
+        }
         sha256_write(&h,reinterpret_cast<const uint8_t*>(bytes.constData()),bytes.size());
     }
     sha256_final(&h);
@@ -422,6 +429,7 @@ class Window : public QWidget {
     QCheckBox *quick=new QCheckBox, *extended=new QCheckBox, *test=new QCheckBox,
         *listUsb=new QCheckBox, *oldBios=new QCheckBox, *uefiValidation=new QCheckBox;
     ProgressBar *bar=new ProgressBar;
+    TaskbarProgress taskbar{this};
     QLabel *deviceCount=nullptr, *elapsed=nullptr;
     QElapsedTimer operationTime, transferTime;
     bool altPressed=false;
@@ -668,11 +676,17 @@ class Window : public QWidget {
         bar->setFormat(text);
     }
 
+    void setIndeterminate()
+    {
+        bar->setRange(0,0);
+        taskbar.set(-1);
+    }
+
     void transferProgress(int percent)
     {
         if (percent<0) {
             transferTime.invalidate();
-            bar->setRange(0,0);
+            setIndeterminate();
             return;
         }
         if (!transferTime.isValid() || percent<bar->value()) transferTime.start();
@@ -723,7 +737,7 @@ class Window : public QWidget {
             }
             if (line=="PERSISTENCE" && task==Write && currentPlan.mode==Media::Persistent) {
                 state(Write,T("MSG_233"));
-                bar->setRange(0,0);
+                setIndeterminate();
                 continue;
             }
             if (line.startsWith("WIPE ") && directIso && task==Auth) {
@@ -1392,7 +1406,14 @@ class Window : public QWidget {
     {
         if (input.isEmpty()) { message(T("MSG_173")); return; }
         state(Hash,T("MSG_271").replace("%s",input));
-        job.setFuture(QtConcurrent::run(hashes,input,QSettings().value("extra_hashes",true).toBool()));
+        const bool extra=QSettings().value("extra_hashes",true).toBool();
+        job.setFuture(QtConcurrent::run([this,path=input,extra] {
+            return hashes(path,extra,[this](int pc) {
+                QMetaObject::invokeMethod(this,[this,pc] {
+                    if (task==Hash && !Media::cancelled) bar->setValue(pc);
+                },Qt::QueuedConnection);
+            });
+        }));
     }
 
     void showAbout()
@@ -1577,6 +1598,7 @@ class Window : public QWidget {
         transferTime.invalidate();
         transferBytes=0;
         task=next;
+        taskbar.set(-1);
         bool busy=next!=Idle;
         form->setEnabled(!busy);
         langBtn->setEnabled(!busy);
@@ -1587,7 +1609,7 @@ class Window : public QWidget {
         quit->setEnabled(true);
         quit->setText(T(busy?"MSG_007":"IDCANCEL").toUpper());
         if (busy) {
-            bool percent=next==Write || next==Backup;
+            bool percent=next==Write || next==Backup || next==Hash;
             bar->setRange(0,percent?100:0);
             bar->setValue(0);
         } else {
@@ -1886,7 +1908,7 @@ class Window : public QWidget {
         if (plan.mode==Media::Portable) {
             directIso=true;
             state(Write,T("MSG_261").replace("%s","Windows To Go"));
-            bar->setRange(0,0);
+            setIndeterminate();
             writeSessionCommand("portable "+(plan.surfaceProfile.isEmpty()?
                 QByteArray("-"):plan.surfaceProfile.toLatin1())+" "+plan.portableToken.toLatin1()+
                 (plan.portableBiosOnly?" bios ":plan.gpt?" gpt ":" mbr ")+plan.arch.toLatin1());
@@ -2400,6 +2422,7 @@ class Window : public QWidget {
                 QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
         if (task==Idle) return; // the writer may finish while the warning is open
         Media::cancelled=true;
+        taskbar.set(-1);
         quit->setEnabled(false);
         message(T("MSG_201"));
         if (task==Prepare || task==Editions || task==Hash || task==Convert) return;
@@ -2719,6 +2742,10 @@ public:
         bar->setValue(0);
         bar->setFormat(T("MSG_210"));
         bar->setFixedHeight(23);
+        connect(bar,&QProgressBar::valueChanged,this,[this](int value) {
+            if (task!=Idle && bar->maximum()>0 && !Media::cancelled)
+                taskbar.set(value);
+        });
         root->addWidget(bar);
         root->addSpacing(10);
 
@@ -3141,7 +3168,7 @@ public:
                 }
                 if (directIso) {
                     state(Write,T("MSG_233"));
-                    bar->setRange(0,0);
+                    setIndeterminate();
                     if (!directLiveReply.isEmpty()) writeSessionCommand(directLiveReply);
                     else if (directGrub.isEmpty()) writeSessionCommand("done");
                     else {
@@ -3229,6 +3256,7 @@ int main(int argc,char **argv)
 #endif
     }
     QApplication app(argc,argv);
+    app.setDesktopFileName("fuscus");
     QApplication::setStyle("Fusion");
     app.setOrganizationName("B1ackOS");
     app.setApplicationName("Fuscus");

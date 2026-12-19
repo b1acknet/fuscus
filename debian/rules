@@ -3,8 +3,8 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 include /usr/share/dpkg/buildtools.mk
 include /usr/share/dpkg/buildflags.mk
 export CFLAGS CPPFLAGS LDFLAGS
-QT_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags Qt6Widgets Qt6Concurrent)
-QT_LIBS ?= $(shell $(PKG_CONFIG) --libs Qt6Widgets Qt6Concurrent)
+QT_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags Qt6Widgets Qt6Concurrent Qt6DBus xcb)
+QT_LIBS ?= $(shell $(PKG_CONFIG) --libs Qt6Widgets Qt6Concurrent Qt6DBus xcb)
 ifneq ($(filter amd64 arm64,$(DEB_HOST_ARCH)),)
 ifneq ($(shell $(PKG_CONFIG) --exists Qt6WebEngineWidgets && echo yes),)
 QT_CFLAGS += $(shell $(PKG_CONFIG) --cflags Qt6WebEngineWidgets) -DFUSCUS_WEBENGINE
